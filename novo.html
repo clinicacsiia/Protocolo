@@ -40,16 +40,8 @@
           <div class="escolha" id="modelos" role="radiogroup" aria-label="Modelo de protocolo"></div>
         </div>
 
-        <div class="escolha" role="radiogroup" aria-label="Tipo de protocolo">
-          <div>
-            <input type="radio" name="tipo" id="t-entrega" value="entrega" checked>
-            <label for="t-entrega"><strong>A CSI está entregando</strong><span>Levamos algo para outra pessoa assinar.</span></label>
-          </div>
-          <div>
-            <input type="radio" name="tipo" id="t-recebimento" value="recebimento">
-            <label for="t-recebimento"><strong>A CSI está recebendo</strong><span>Alguém trouxe algo e a CSI assina.</span></label>
-          </div>
-        </div>
+        <!-- Só existe entrega: a CSI leva algo para outra pessoa assinar -->
+        <input type="radio" name="tipo" id="t-entrega" value="entrega" checked hidden>
 
         <!-- Os campos abaixo seguem o modelo escolhido (mesma ordem da folha impressa) -->
         <div id="campos"></div>
