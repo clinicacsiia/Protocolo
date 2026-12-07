@@ -1,0 +1,91 @@
+/* Folha de impressão do protocolo (A4) — modelo "Protocolo em branco CSI".
+   Na tela fica escondida; só aparece ao imprimir (Ctrl+P / botão "Imprimir"). */
+.folha { display: none; }
+
+@page { size: A4; margin: 0; }
+
+@media print {
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  body > *:not(.folha) { display: none !important; }
+  .folha { display: block; }
+  .folha, .folha * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+.folha {
+  --f-azul: #008bd3; --f-escuro: #00507a; --f-claro: #e6f4fb; --f-borda: #cfe6f4; --f-linha: #7d93a3; --f-texto: #3b4650;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--f-texto); font-size: 10pt; line-height: 1.3;
+}
+.folha h1, .folha h2, .folha p { margin: 0; }
+
+.fl-pagina {
+  position: relative; box-sizing: border-box; width: 210mm; min-height: 296.5mm; padding: 7mm 18mm 16mm;
+  display: flex; flex-direction: column; background: #fff; break-after: page; page-break-after: always;
+}
+.fl-pagina:last-child { break-after: auto; page-break-after: auto; }
+
+.fl-logo { text-align: center; height: 18mm; }
+.fl-logo img { height: 18mm; width: auto; }
+.fl-barra { height: 1.5mm; background: var(--f-azul); border-radius: 1mm; margin: 6.5mm 0 5mm; }
+.fl-titulo { text-align: center; font-size: 17pt; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: var(--f-escuro); margin-bottom: 4.5mm !important; }
+.fl-titulo.menor { font-size: 14pt; margin-bottom: 2mm !important; }
+.fl-sub { text-align: center; color: var(--f-escuro); font-weight: 600; margin-bottom: 6mm !important; }
+.fl-cancelado { text-align: center; margin: -3mm 0 4mm; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #b42318; border: .4mm solid #b42318; border-radius: 1.5mm; padding: 1mm 0; }
+
+.fl-assunto { display: flex; align-items: flex-end; gap: 3mm; margin-bottom: 4.5mm; }
+.fl-rot { font-weight: 700; color: var(--f-escuro); font-size: 10.5pt; }
+.fl-linha { border-bottom: .35mm solid var(--f-escuro); min-height: 6mm; padding: 0 1mm; color: #1f2933; font-weight: 600; }
+.fl-cresce { flex: 1; }
+.fl-num { width: 38mm; text-align: center; }
+
+.fl-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 6.5mm; align-items: start; }
+.fl-quadro { border: .3mm solid var(--f-borda); border-radius: 2.5mm; overflow: hidden; break-inside: avoid; }
+.fl-faixa { background: var(--f-azul); color: #fff; font-size: 9.5pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 1.8mm 4mm; }
+.fl-faixa.escura { background: var(--f-escuro); }
+.fl-quadro-corpo { padding: 2mm 4mm 3.5mm; }
+.fl-campo + .fl-campo { margin-top: 2mm; }
+.fl-rot-campo { font-size: 8.5pt; letter-spacing: .06em; text-transform: uppercase; color: #5f6b75; }
+.fl-valor { border-bottom: .3mm solid var(--f-linha); min-height: 7mm; padding: 1.5mm 1mm 0.6mm; color: #1f2933; font-weight: 600; overflow-wrap: anywhere; }
+
+.fl-itens { margin-top: 4.8mm; border: .3mm solid var(--f-borda); border-radius: 2.5mm; overflow: hidden; break-inside: avoid; }
+.fl-itens table, .fl-reg table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fl-itens th { background: var(--f-claro); color: var(--f-escuro); font-size: 8.5pt; font-weight: 700; text-align: left; padding: 2mm 2.5mm; border: .3mm solid var(--f-borda); border-top: 0; }
+.fl-itens th:first-child, .fl-itens td:first-child { border-left: 0; }
+.fl-itens th:last-child, .fl-itens td:last-child { border-right: 0; }
+.fl-itens td { border: .3mm solid var(--f-borda); height: 9mm; padding: 0 2.5mm; font-size: 9.5pt; font-weight: 600; color: #1f2933; vertical-align: middle; overflow-wrap: anywhere; }
+.fl-itens tbody tr:last-child td { border-bottom: 0; }
+.fl-itens td.fl-n { color: var(--f-azul); font-weight: 800; font-size: 11pt; text-align: left; }
+.fl-c-item { width: 13mm; } .fl-c-serie { width: 38mm; } .fl-c-compl { width: 32mm; } .fl-c-qtd { width: 14mm; }
+
+.fl-obs { margin-top: 4.8mm; border: .3mm solid var(--f-borda); border-radius: 2.5mm; overflow: hidden; break-inside: avoid; }
+.fl-obs-corpo { padding: 2mm 4mm 2mm; }
+.fl-linha-obs { border-bottom: .3mm solid var(--f-linha); min-height: 7mm; padding: 2.2mm 1mm 0.6mm; font-weight: 600; color: #1f2933; overflow-wrap: anywhere; }
+
+.fl-declaro { margin: 4mm 0 4mm !important; background: var(--f-claro); border-left: 1.1mm solid var(--f-azul); border-radius: 1mm; padding: 3.2mm 4.5mm; color: var(--f-escuro); font-size: 10.5pt; break-inside: avoid; }
+
+.fl-assinaturas { gap: 5mm 6.5mm; }
+.fl-ass { break-inside: avoid; }
+.fl-ass .fl-quadro-corpo { padding: 3.5mm 4mm 3.5mm; }
+.fl-rot-ass { font-size: 9.5pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--f-azul); margin-bottom: 1.5mm; }
+.fl-ass .fl-valor { border-bottom-color: #3b4650; }
+.fl-nome { min-height: 7mm; }
+.fl-firma { height: 13mm; min-height: 13mm; padding: 0; display: flex; align-items: flex-end; justify-content: center; }
+.fl-firma img { max-height: 12mm; margin-bottom: .4mm; max-width: 100%; width: auto; }
+.fl-cap { font-size: 8.5pt; letter-spacing: .06em; text-transform: uppercase; color: #5f6b75; padding: .8mm 1mm 2mm; }
+.fl-data { font-weight: 700; color: var(--f-escuro); font-size: 10.5pt; padding-top: .5mm; }
+.fl-meta { font-size: 6.5pt; color: #5f6b75; margin-top: 1.6mm; line-height: 1.3; overflow-wrap: anywhere; }
+
+.fl-rodape {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 13mm; background: var(--f-escuro); color: #fff;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 18mm; font-size: 9pt;
+}
+.fl-rodape b { font-weight: 800; }
+.fl-vias { display: flex; gap: 3mm; }
+.fl-via { display: inline-flex; align-items: center; gap: 1.8mm; border: .3mm solid rgba(255, 255, 255, .75); border-radius: 2mm; padding: 1.6mm 3.2mm; font-size: 8.5pt; font-weight: 500; }
+.fl-caixinha { display: inline-block; width: 2.8mm; height: 2.8mm; border: .3mm solid #fff; border-radius: .3mm; }
+
+.fl-reg { margin-bottom: 5mm; border: .3mm solid var(--f-borda); border-radius: 2.5mm; overflow: hidden; break-inside: avoid; }
+.fl-reg th, .fl-reg td { text-align: left; vertical-align: top; font-size: 8.5pt; padding: 1.4mm 3mm; border-bottom: .3mm solid var(--f-borda); overflow-wrap: anywhere; }
+.fl-reg th { width: 52mm; color: var(--f-escuro); background: var(--f-claro); font-weight: 700; }
+.fl-reg tr:last-child th, .fl-reg tr:last-child td { border-bottom: 0; }
+.fl-reg tr:last-child td { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 7pt; }

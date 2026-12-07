@@ -7,6 +7,24 @@
   const link = location.origin + location.pathname + "#" + token;
   let proto = null, pad = null, enviando = false;
 
+  // A imagem da assinatura não sai do servidor por este link (só pelo painel, com login).
+  // Por isso a folha impressa aqui mostra a assinatura de quem assinou NESTE aparelho, nesta sessão.
+  const CHAVE_FIRMAS = "csi_firmas_" + token;
+  function lerFirmas() {
+    try { return JSON.parse(sessionStorage.getItem(CHAVE_FIRMAS) || "[]"); } catch (_) { return []; }
+  }
+  function guardarFirma(f) {
+    try { sessionStorage.setItem(CHAVE_FIRMAS, JSON.stringify([...lerFirmas(), f])); } catch (_) { /* sem a imagem na impressão */ }
+  }
+  function renderFolha() {
+    const firmas = lerFirmas();
+    const ass = proto.assinaturas.map((a) => {
+      const f = firmas.find((x) => x.assinado_em === a.assinado_em) || firmas.find((x) => x.nome === a.nome);
+      return f ? { ...a, assinatura_png: f.png, hash: f.hash } : a;
+    });
+    window.CSIFolha.montar($("folha"), proto, ass);
+  }
+
   function mostrarFalha(msg) {
     $("carregando").hidden = true; $("conteudo").hidden = true; $("falha").hidden = false;
     if (msg) $("falha-msg").textContent = msg;
@@ -14,6 +32,30 @@
 
   const ROTULO_TIPO = { entrega: "A CSI entrega", recebimento: "A CSI recebe" };
   const ROTULO_SIT = { aberto: "Aguardando assinatura", assinado: "Assinado", cancelado: "Cancelado" };
+
+  // Campos preenchidos conforme o modelo (protocolos novos) ou descrição simples (protocolos antigos).
+  function linhasConteudo(p) {
+    const d = p.dados;
+    if (!d) return [
+      p.endereco ? el("div", { class: "largo" }, el("dt", {}, "Endereço"), el("dd", {}, p.endereco)) : null,
+      el("div", { class: "largo" }, el("dt", {}, "Descrição"), el("dd", {}, p.descricao))];
+    const cfg = window.CSIModelo.normalizar(p.formulario);
+    const ci = cfg.itens;
+    const lista = (d.itens || []).map((i) => el("li", {}, [i.descricao, ...["serie", "complemento", "qtd"].filter((k) => i[k]).map((k) => ` · ${ci[k]}: ${i[k]}`)].join("")));
+    return [
+      d.assunto ? el("div", { class: "largo" }, el("dt", {}, cfg.assunto.rotulo), el("dd", {}, d.assunto)) : null,
+      d.remetente_responsavel ? el("div", {}, el("dt", {}, cfg.remetente.responsavel), el("dd", {}, d.remetente_responsavel)) : null,
+      d.destinatario_responsavel ? el("div", {}, el("dt", {}, cfg.destinatario.responsavel), el("dd", {}, d.destinatario_responsavel)) : null,
+      lista.length ? el("div", { class: "largo" }, el("dt", {}, ci.titulo), el("dd", {}, el("ul", { class: "itens-resumo" }, lista))) : null,
+      d.observacoes ? el("div", { class: "largo" }, el("dt", {}, cfg.observacoes.rotulo), el("dd", { class: "quebra" }, d.observacoes)) : null];
+  }
+
+  function renderDeclaracao() {
+    const cfg = window.CSIModelo.normalizar(proto.formulario);
+    const c = $("declaracao");
+    c.hidden = !cfg.declaracao;
+    c.replaceChildren(...window.CSIModelo.pedacos(cfg.declaracao).map((x) => (x.b ? el("b", {}, x.t) : document.createTextNode(x.t))));
+  }
 
   function renderResumo() {
     const p = proto;
@@ -31,13 +73,15 @@
         el("div", {}, el("dt", {}, "Criado em"), el("dd", {}, dataHora(p.criado_em))),
         el("div", {}, el("dt", {}, "De (remetente)"), el("dd", {}, p.remetente)),
         el("div", {}, el("dt", {}, "Para (destinatário)"), el("dd", {}, p.destinatario)),
-        p.endereco ? el("div", { class: "largo" }, el("dt", {}, "Endereço"), el("dd", {}, p.endereco)) : null,
-        el("div", { class: "largo" }, el("dt", {}, "Descrição"), el("dd", {}, p.descricao)),
+        p.modelo_nome ? el("div", {}, el("dt", {}, "Modelo"), el("dd", {}, p.modelo_nome)) : null,
+        linhasConteudo(p),
         p.concluido_em ? el("div", {}, el("dt", {}, p.situacao === "cancelado" ? "Cancelado em" : "Concluído em"), el("dd", {}, dataHora(p.concluido_em))) : null),
       el("h3", {}, `Assinaturas: ${n} de ${tot}`),
       barra,
       n ? lista : el("p", { class: "ajuda" }, "Nenhuma assinatura ainda."));
     document.title = `Protocolo ${p.numero} — CSI Protocolo`;
+    renderDeclaracao();
+    renderFolha();
   }
 
   function renderQr() {
@@ -173,11 +217,13 @@
       b.disabled = true; b.textContent = "Assinando…";
       try {
         const localizacao = $("geo").checked ? await posicao() : null;
+        const png = pad.png();
         const r = await chamar("POST", "/protocolos/" + token + "/assinaturas", {
           nome, cpf: $("cpf").value.replace(/\D/g, ""), telefone: tel || undefined,
-          assinatura_png: pad.png(), aceite: true, dispositivo: dispositivo(),
+          assinatura_png: png, aceite: true, dispositivo: dispositivo(),
           localizacao: localizacao || undefined, site: $("site").value,
         });
+        guardarFirma({ nome, assinado_em: r.assinado_em, png, hash: r.hash });
         mostrarSucesso(r);
         carregar(false);
       } catch (e) {

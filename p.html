@@ -9,6 +9,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Protocolo — CSI Protocolo</title>
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/folha.css">
 </head>
 <body>
   <header class="topo">
@@ -38,7 +39,6 @@
     </div>
 
     <div id="conteudo" hidden>
-      <p class="so-impressao"><strong>CSI — Comprovante de protocolo de correspondência</strong></p>
       <div id="aviso-novo" class="caixa-info nao-imprimir" hidden>
         Protocolo criado. Entregue o celular para a pessoa assinar abaixo ou mostre o QR Code para ela assinar no próprio celular.
       </div>
@@ -65,6 +65,7 @@
 
       <section class="cartao nao-imprimir" id="bloco-assinar" hidden>
         <h2>Assinar este protocolo</h2>
+        <p class="declaracao-caixa" id="declaracao" hidden></p>
         <form id="form" novalidate autocomplete="off">
           <div class="campo">
             <label for="nome">Nome completo</label>
@@ -128,9 +129,14 @@
     Os dados deste protocolo ficam guardados no livro de protocolo da CSI.
   </footer>
 
+  <!-- Folha A4 que sai na impressão (escondida na tela) -->
+  <div id="folha" class="folha" aria-hidden="true"></div>
+
   <script src="js/config.js"></script>
   <script src="vendor/qrcode.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/modelo.js"></script>
+  <script src="js/folha.js"></script>
   <script src="js/meus-local.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/assinatura.js"></script>

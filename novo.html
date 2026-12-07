@@ -33,7 +33,13 @@
       <h1>Novo protocolo</h1>
       <p class="ajuda">Preencha os dados da correspondência. Depois, a pessoa assina na tela do celular ou lê o QR Code e assina no próprio aparelho.</p>
 
-      <form id="form" novalidate autocomplete="off">
+      <p id="carregando" class="ajuda">Carregando modelos…</p>
+      <form id="form" novalidate autocomplete="off" hidden>
+        <div id="bloco-modelos" hidden>
+          <label>Modelo</label>
+          <div class="escolha" id="modelos" role="radiogroup" aria-label="Modelo de protocolo"></div>
+        </div>
+
         <div class="escolha" role="radiogroup" aria-label="Tipo de protocolo">
           <div>
             <input type="radio" name="tipo" id="t-entrega" value="entrega" checked>
@@ -45,26 +51,8 @@
           </div>
         </div>
 
-        <div class="linha duas">
-          <div class="campo">
-            <label for="remetente">De quem (remetente)</label>
-            <input type="text" id="remetente" maxlength="200" required>
-          </div>
-          <div class="campo">
-            <label for="destinatario">Para quem (destinatário)</label>
-            <input type="text" id="destinatario" maxlength="200" required>
-          </div>
-        </div>
-
-        <div class="campo">
-          <label for="endereco">Endereço <span class="opc">(opcional)</span></label>
-          <input type="text" id="endereco" maxlength="300">
-        </div>
-
-        <div class="campo">
-          <label for="descricao">O que está sendo entregue</label>
-          <textarea id="descricao" maxlength="1000" required placeholder="Ex.: Envelope lacrado com laudos, 3 caixas de material…"></textarea>
-        </div>
+        <!-- Os campos abaixo seguem o modelo escolhido (mesma ordem da folha impressa) -->
+        <div id="campos"></div>
 
         <div class="campo">
           <label for="previstas">Quantas assinaturas serão colhidas?</label>
@@ -85,6 +73,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/modelo.js"></script>
   <script src="js/meus-local.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/novo.js"></script>

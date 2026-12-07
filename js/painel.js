@@ -70,8 +70,15 @@
   }
 
   // ---------- telas ----------
+  let admin = false; // administrador: monta modelos e apaga protocolos
   function tela(qual) {
-    for (const id of ["tela-login", "tela-lista", "tela-detalhe"]) $(id).hidden = id !== qual;
+    for (const id of ["tela-login", "tela-lista", "tela-detalhe", "tela-modelos", "tela-usuarios"]) $(id).hidden = id !== qual;
+    const abas = qual === "tela-lista" || qual === "tela-modelos" || qual === "tela-usuarios";
+    $("abas").hidden = !abas || !admin;
+    $("aba-modelos").hidden = !admin; $("aba-usuarios").hidden = !admin;
+    for (const [id, ativa] of [["aba-protocolos", qual === "tela-lista"], ["aba-modelos", qual === "tela-modelos"], ["aba-usuarios", qual === "tela-usuarios"]]) {
+      if (ativa) $(id).setAttribute("aria-current", "page"); else $(id).removeAttribute("aria-current");
+    }
     const logado = qual !== "tela-login";
     $("sair").hidden = !logado;
     if (!logado) $("usuario").textContent = "";
@@ -120,19 +127,22 @@
     try { r = await api("GET", "/painel/protocolos?" + filtros()); }
     catch (e) { $("lista-msg").textContent = e.message; return; }
     total = r.total;
-    if (!r.itens.length) { $("lista-msg").textContent = "Nenhum protocolo encontrado."; return; }
+    if (!r.itens.length) { $("corpo").replaceChildren(); $("lista-msg").textContent = "Nenhum protocolo encontrado."; return; }
     $("lista-msg").hidden = true; $("tabela").hidden = false; $("paginacao").hidden = false;
     $("corpo").replaceChildren(...r.itens.map((p) => {
       const tr = el("tr", { tabindex: 0, role: "link", "aria-label": "Abrir protocolo " + p.numero },
         el("td", { class: "num" }, p.numero),
         el("td", {}, dataHora(p.criado_em)),
+        el("td", {}, p.modelo_nome || "—"),
         el("td", {}, ROTULO_TIPO[p.tipo] || p.tipo),
         el("td", {}, `${p.remetente} → ${p.destinatario}`),
         el("td", {}, `${p.assinaturas}/${p.assinaturas_previstas}`),
-        el("td", {}, el("span", { class: "selo " + p.situacao }, ROTULO_SIT[p.situacao] || p.situacao)));
+        el("td", {}, el("span", { class: "selo " + p.situacao }, ROTULO_SIT[p.situacao] || p.situacao)),
+        el("td", { class: "acoes" }, admin ? el("button", { type: "button", class: "botao perigo pequeno", "aria-label": "Apagar protocolo " + p.numero,
+          onclick: (e) => { e.stopPropagation(); apagarProtocolo(p, carregarLista); } }, "Apagar") : null));
       const abrir = () => { location.hash = "#/" + p.id; };
       tr.addEventListener("click", abrir);
-      tr.addEventListener("keydown", (e) => { if (e.key === "Enter") abrir(); });
+      tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === tr) abrir(); });
       return tr;
     }));
     const ate = Math.min(pagina * 50, total);
@@ -182,6 +192,30 @@
             el("div", { class: "mono" }, a.hash_registro)))));
   }
 
+  function camposDoModelo(p) {
+    const d = p.dados, cfg = window.CSIModelo.normalizar(p.formulario), ci = cfg.itens;
+    const itens = (d.itens || []).map((i) => [i.descricao, ...["serie", "complemento", "qtd"].filter((k) => i[k]).map((k) => `${ci[k]}: ${i[k]}`)].join(" · "));
+    return [
+      d.assunto ? linhaDado(cfg.assunto.rotulo, d.assunto, true) : null,
+      d.remetente_responsavel ? linhaDado(cfg.remetente.responsavel, d.remetente_responsavel) : null,
+      d.destinatario_responsavel ? linhaDado(cfg.destinatario.responsavel, d.destinatario_responsavel) : null,
+      itens.length ? el("div", { class: "largo" }, el("dt", {}, ci.titulo), el("dd", {}, el("ul", { class: "itens-resumo" }, itens.map((t) => el("li", {}, t))))) : null,
+      d.observacoes ? el("div", { class: "largo" }, el("dt", {}, cfg.observacoes.rotulo), el("dd", { class: "quebra" }, d.observacoes)) : null,
+    ];
+  }
+
+  // Apagar de verdade (só administrador): some do histórico, junto com assinaturas e eventos. Fica só o rastro em protocolo.exclusao.
+  async function apagarProtocolo(p, depois) {
+    const n = p.assinaturas && p.assinaturas.length !== undefined ? p.assinaturas.length : p.assinaturas;
+    if (!window.confirm(`Apagar o protocolo ${p.numero}?\n\nIsso remove o protocolo${n ? ` e ${n} assinatura(s)` : ""} do histórico e NÃO pode ser desfeito.`)) return;
+    const motivo = window.prompt("Motivo (opcional):") ;
+    if (motivo === null) return;
+    try { await api("POST", `/painel/protocolos/${p.id}/apagar`, { motivo: motivo.trim() || undefined }); }
+    catch (e) { window.alert(e.message); return; }
+    window.CSIFolha.limpar($("folha"));
+    depois();
+  }
+
   async function abrirDetalhe(id) {
     tela("tela-detalhe");
     $("detalhe").replaceChildren(el("div", { class: "cartao vazio" }, "Carregando…"));
@@ -201,8 +235,10 @@
       } }, "Cancelar protocolo"));
     }
 
+    if (admin) acoes.append(el("button", { type: "button", class: "botao perigo", onclick: () => apagarProtocolo(p, () => { location.hash = ""; }) }, "Apagar protocolo"));
+    window.CSIFolha.montar($("folha"), p, p.assinaturas, { anexo: true });
     $("detalhe").replaceChildren(
-      el("section", { class: "cartao" },
+      el("section", { class: "cartao nao-imprimir" },
         el("div", { class: "titulo-protocolo" },
           el("span", { class: "numero" }, "Nº " + p.numero),
           el("span", { class: "selo " + p.situacao }, ROTULO_SIT[p.situacao] || p.situacao)),
@@ -212,14 +248,15 @@
           linhaDado("De (remetente)", p.remetente),
           linhaDado("Para (destinatário)", p.destinatario),
           p.endereco ? linhaDado("Endereço", p.endereco, true) : null,
-          linhaDado("Descrição", p.descricao, true),
+          p.modelo_nome ? linhaDado("Modelo", p.modelo_nome) : null,
+          ...(p.dados ? camposDoModelo(p) : [linhaDado("Descrição", p.descricao, true)]),
           linhaDado("Assinaturas", `${p.assinaturas.length} de ${p.assinaturas_previstas}`),
           p.concluido_em ? linhaDado(p.situacao === "cancelado" ? "Cancelado em" : "Concluído em", dataHora(p.concluido_em)) : null,
           linhaDado("Criado a partir do IP", p.criado_ip)),
         acoes),
       p.assinaturas.length
-        ? el("section", {}, p.assinaturas.map((a, i) => cartaoAssinatura(a, i + 1)))
-        : el("section", { class: "cartao vazio" }, "Nenhuma assinatura registrada."),
+        ? el("section", { class: "nao-imprimir" }, p.assinaturas.map((a, i) => cartaoAssinatura(a, i + 1)))
+        : el("section", { class: "cartao vazio nao-imprimir" }, "Nenhuma assinatura registrada."),
       el("section", { class: "cartao nao-imprimir" },
         el("h2", {}, "Histórico"),
         el("ul", { class: "linha-tempo" }, p.eventos.map((e) => {
@@ -230,11 +267,180 @@
 
   $("voltar").addEventListener("click", (e) => { e.preventDefault(); location.hash = ""; });
 
+  // ---------- modelos (administrador) ----------
+  const MODELO_NOVO = () => ({ id: null, nome: "", descricao: "", ativo: true, ordem: 0, config: window.CSIModelo.normalizar({}) });
+
+  async function abrirModelos() {
+    tela("tela-modelos");
+    $("editor-modelo").hidden = true; $("bloco-lista-modelos").hidden = false;
+    const caixa = $("lista-modelos");
+    caixa.replaceChildren(el("p", { class: "vazio" }, "Carregando…"));
+    let r;
+    try { r = await api("GET", "/painel/modelos"); }
+    catch (e) { caixa.replaceChildren(el("div", { class: "caixa-erro" }, e.message)); return; }
+    if (!r.itens.length) { caixa.replaceChildren(el("p", { class: "vazio" }, "Nenhum modelo ainda. Crie o primeiro em “Novo modelo”.")); return; }
+    caixa.replaceChildren(...r.itens.map((m) => el("div", { class: "item-meu" },
+      el("p", { class: "linha-item" }, m.nome, " ", el("span", { class: "selo " + (m.ativo ? "assinado" : "cancelado") }, m.ativo ? "Ativo" : "Desativado")),
+      m.descricao ? el("p", { class: "ajuda" }, m.descricao) : null,
+      el("p", { class: "ajuda" }, `${m.usos} protocolo(s) criado(s) com este modelo`),
+      el("div", { class: "botoes" },
+        el("button", { type: "button", class: "botao sec pequeno", onclick: () => editarModelo(m) }, "Editar"),
+        el("button", { type: "button", class: "botao sec pequeno", onclick: () => editarModelo({ ...m, id: null, nome: m.nome + " (cópia)" }) }, "Duplicar"),
+        el("button", { type: "button", class: "botao perigo pequeno", onclick: async () => {
+          if (!window.confirm(`Apagar o modelo “${m.nome}”?\n\nOs protocolos já criados continuam como estão.`)) return;
+          try { await api("POST", `/painel/modelos/${m.id}/apagar`); abrirModelos(); } catch (e) { window.alert(e.message); }
+        } }, "Apagar")))));
+  }
+
+  // Campo do editor: rótulo + entrada. `ajuda` explica o que acontece quando fica vazio.
+  function cmp(rotulo, entrada, ajuda) {
+    return el("div", { class: "campo" }, el("label", { for: entrada.id }, rotulo), entrada, ajuda ? el("p", { class: "ajuda" }, ajuda) : null);
+  }
+  const caixa = (id, marcado, rotulo) => el("div", { class: "marcar" }, el("input", { type: "checkbox", id, checked: marcado }), el("label", { for: id }, rotulo));
+  const entrada = (id, valor, max) => { const i = el("input", { type: "text", id, maxlength: max }); i.value = valor || ""; return i; };
+
+  function editarModelo(m) {
+    const c = window.CSIModelo.normalizar(m.config), ed = $("editor-modelo");
+    $("bloco-lista-modelos").hidden = true; ed.hidden = false;
+    const f = (id) => ed.querySelector("#" + id);
+    const num = (id, v, min, max) => { const i = el("input", { type: "number", id, min, max, inputmode: "numeric" }); i.value = v; return i; };
+    const tx = el("textarea", { id: "m-decl", maxlength: 1500 }); tx.value = c.declaracao;
+
+    const previa = el("div", { class: "folha previa", "aria-hidden": "true" });
+    const lerConfig = () => {
+      const v = (id) => f(id).value, ck = (id) => f(id).checked, n = (id, d) => (Number.isInteger(Number(v(id))) && v(id) !== "" ? Number(v(id)) : d);
+      return window.CSIModelo.normalizar({
+        titulo: v("m-titulo"),
+        assunto: { mostrar: ck("m-ass-mostrar"), rotulo: v("m-ass-rotulo"), padrao: v("m-ass-padrao") },
+        remetente: { rotulo: v("m-rem-rotulo"), empresa: v("m-rem-empresa"), responsavel: v("m-rem-resp") },
+        destinatario: { rotulo: v("m-dest-rotulo"), empresa: v("m-dest-empresa"), responsavel: v("m-dest-resp") },
+        itens: { mostrar: ck("m-it-mostrar"), titulo: v("m-it-titulo"), linhas: n("m-it-linhas", 5), descricao: v("m-it-descricao"), serie: v("m-it-serie"), complemento: v("m-it-complemento"), qtd: v("m-it-qtd") },
+        observacoes: { mostrar: ck("m-obs-mostrar"), rotulo: v("m-obs-rotulo") },
+        declaracao: v("m-decl"),
+        entregue: { mostrar: ck("m-ent-mostrar"), rotulo: v("m-ent-rotulo") },
+        recebido: { rotulo: v("m-rec-rotulo") },
+        assinaturas: n("m-assinaturas", 1),
+      });
+    };
+    let t = null;
+    const atualizarPrevia = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const cfg = lerConfig();
+        window.CSIFolha.montar(previa, {
+          numero: "2026-000000", tipo: "entrega", remetente: "CSI", destinatario: "Nome do destinatário", situacao: "aberto",
+          assinaturas_previstas: cfg.assinaturas, formulario: cfg, descricao: "Exemplo",
+          dados: { assunto: cfg.assunto.padrao || "Exemplo de assunto", remetente_responsavel: "", destinatario_responsavel: "", observacoes: "",
+            itens: [{ descricao: "Exemplo de item", serie: "ABC123", complemento: "—", qtd: "1" }] },
+        }, []);
+      }, 120);
+    };
+
+    const erro = el("div", { class: "caixa-erro", role: "alert", hidden: true });
+    const form = el("form", { class: "cartao", novalidate: true, autocomplete: "off" },
+      el("h1", {}, m.id ? "Editar modelo" : "Novo modelo"),
+      el("div", { class: "linha duas" },
+        cmp("Nome do modelo", entrada("m-nome", m.nome, 80)),
+        cmp("Descrição curta (aparece ao escolher o modelo)", entrada("m-desc", m.descricao, 300))),
+      el("div", { class: "linha duas" }, caixa("m-ativo", m.ativo, "Modelo ativo (aparece em “Novo protocolo”)"),
+        cmp("Ordem na lista", num("m-ordem", m.ordem || 0, 0, 999))),
+      el("h2", {}, "Folha"),
+      cmp("Título impresso", entrada("m-titulo", c.titulo, 60), "Ex.: Protocolo, Protocolo de material, Aviso."),
+      el("fieldset", { class: "quadro-form" }, el("legend", {}, "Assunto"),
+        caixa("m-ass-mostrar", c.assunto.mostrar, "Pedir o assunto"),
+        el("div", { class: "linha duas" }, cmp("Rótulo", entrada("m-ass-rotulo", c.assunto.rotulo, 40)), cmp("Texto já preenchido (opcional)", entrada("m-ass-padrao", c.assunto.padrao, 200)))),
+      el("div", { class: "linha duas" },
+        el("fieldset", { class: "quadro-form" }, el("legend", {}, "Quadro de quem envia"),
+          cmp("Título do quadro", entrada("m-rem-rotulo", c.remetente.rotulo, 40)), cmp("Rótulo do 1º campo", entrada("m-rem-empresa", c.remetente.empresa, 50)),
+          cmp("Rótulo do 2º campo", entrada("m-rem-resp", c.remetente.responsavel, 50), "Deixe vazio para não pedir.")),
+        el("fieldset", { class: "quadro-form" }, el("legend", {}, "Quadro de quem recebe"),
+          cmp("Título do quadro", entrada("m-dest-rotulo", c.destinatario.rotulo, 40)), cmp("Rótulo do 1º campo", entrada("m-dest-empresa", c.destinatario.empresa, 50)),
+          cmp("Rótulo do 2º campo", entrada("m-dest-resp", c.destinatario.responsavel, 50), "Deixe vazio para não pedir. Se ficar sem preencher, sai o nome de quem assinar."))),
+      el("fieldset", { class: "quadro-form" }, el("legend", {}, "Tabela de itens"),
+        caixa("m-it-mostrar", c.itens.mostrar, "Pedir itens"),
+        el("div", { class: "linha duas" }, cmp("Título da tabela", entrada("m-it-titulo", c.itens.titulo, 40)), cmp("Linhas impressas (mínimo)", num("m-it-linhas", c.itens.linhas, 1, 20))),
+        el("p", { class: "ajuda" }, "Título de cada coluna. Deixe vazio para esconder a coluna."),
+        el("div", { class: "linha duas" }, cmp("Coluna 1 (sempre aparece)", entrada("m-it-descricao", c.itens.descricao, 40)), cmp("Coluna 2", entrada("m-it-serie", c.itens.serie, 40))),
+        el("div", { class: "linha duas" }, cmp("Coluna 3", entrada("m-it-complemento", c.itens.complemento, 40)), cmp("Coluna 4", entrada("m-it-qtd", c.itens.qtd, 20)))),
+      el("fieldset", { class: "quadro-form" }, el("legend", {}, "Observações"),
+        caixa("m-obs-mostrar", c.observacoes.mostrar, "Pedir observações"), cmp("Rótulo", entrada("m-obs-rotulo", c.observacoes.rotulo, 40))),
+      cmp("Declaração / termo de ciência", tx, "Aparece na folha e na tela de assinatura. Use **duas estrelas** para negrito. Deixe vazio para não mostrar."),
+      el("div", { class: "linha duas" },
+        el("fieldset", { class: "quadro-form" }, el("legend", {}, "Bloco de quem entrega"),
+          caixa("m-ent-mostrar", c.entregue.mostrar, "Mostrar (para assinar à mão)"), cmp("Rótulo", entrada("m-ent-rotulo", c.entregue.rotulo, 40))),
+        el("fieldset", { class: "quadro-form" }, el("legend", {}, "Bloco de quem assina no celular"),
+          cmp("Rótulo", entrada("m-rec-rotulo", c.recebido.rotulo, 40)), cmp("Assinaturas por padrão", num("m-assinaturas", c.assinaturas, 1, 20)))),
+      erro,
+      el("div", { class: "botoes" },
+        el("button", { class: "botao", type: "submit", id: "m-salvar" }, "Salvar modelo"),
+        el("button", { class: "botao sec", type: "button", onclick: () => abrirModelos() }, "Cancelar")));
+    form.addEventListener("input", atualizarPrevia);
+    form.addEventListener("change", atualizarPrevia);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      erro.hidden = true;
+      const corpo = { nome: f("m-nome").value.trim(), descricao: f("m-desc").value.trim() || undefined, ativo: f("m-ativo").checked,
+        ordem: Number.isInteger(Number(f("m-ordem").value)) ? Number(f("m-ordem").value) : 0, config: lerConfig() };
+      if (corpo.nome.length < 2) { erro.textContent = "Dê um nome ao modelo."; erro.hidden = false; return; }
+      const b = f("m-salvar"); b.disabled = true; b.textContent = "Salvando…";
+      try { await api("POST", m.id ? `/painel/modelos/${m.id}` : "/painel/modelos", corpo); abrirModelos(); }
+      catch (e) { erro.textContent = e.message; erro.hidden = false; b.disabled = false; b.textContent = "Salvar modelo"; }
+    });
+    ed.replaceChildren(form, el("section", { class: "cartao" }, el("h2", {}, "Prévia da folha"),
+      el("p", { class: "ajuda" }, "Assim sairá impresso (com dados de exemplo). Atualiza enquanto você edita."), el("div", { class: "previa-caixa" }, previa)));
+    atualizarPrevia();
+    window.scrollTo({ top: 0 });
+  }
+  $("novo-modelo").addEventListener("click", () => editarModelo(MODELO_NOVO()));
+
+  // ---------- usuários do painel (administrador) ----------
+  async function abrirUsuarios() {
+    tela("tela-usuarios");
+    const caixa = $("lista-usuarios");
+    caixa.replaceChildren(el("p", { class: "vazio" }, "Carregando…"));
+    let r;
+    try { r = await api("GET", "/painel/usuarios"); }
+    catch (e) { caixa.replaceChildren(el("div", { class: "caixa-erro" }, e.message)); return; }
+    const alterar = async (u, corpo, msg) => {
+      if (msg && !window.confirm(msg)) return;
+      try { await api("POST", "/painel/usuarios/" + u.id, corpo); abrirUsuarios(); } catch (e) { window.alert(e.message); }
+    };
+    caixa.replaceChildren(...r.itens.map((u) => el("div", { class: "item-meu" },
+      el("p", { class: "linha-item" }, u.nome || u.usuario, " ",
+        el("span", { class: "selo " + (u.ativo ? "assinado" : "cancelado") }, u.ativo ? "Ativo" : "Desativado"), " ",
+        u.admin ? el("span", { class: "selo aberto" }, "Administrador") : null),
+      el("p", { class: "ajuda" }, "Usuário: " + u.usuario),
+      el("div", { class: "botoes" },
+        el("button", { type: "button", class: "botao sec pequeno", onclick: () => alterar(u, { ativo: !u.ativo }, u.ativo ? `Desativar ${u.usuario}? Ele deixa de entrar no Histórico.` : null) }, u.ativo ? "Desativar" : "Reativar"),
+        el("button", { type: "button", class: "botao sec pequeno", onclick: () => alterar(u, { admin: !u.admin }, u.admin ? `Tirar o acesso de administrador de ${u.usuario}?` : `Tornar ${u.usuario} administrador? Ele poderá montar modelos, apagar protocolos e cadastrar usuários.`) }, u.admin ? "Tirar admin" : "Tornar admin"),
+        el("button", { type: "button", class: "botao sec pequeno", onclick: () => {
+          const s = window.prompt(`Nova senha para ${u.usuario} (mínimo 8 caracteres).\nAtenção: o login é o mesmo dos Indicadores, a senha muda lá também.`);
+          if (s) alterar(u, { senha: s });
+        } }, "Nova senha")))));
+  }
+
+  $("form-usuario").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const c = $("erro-usuario"); c.hidden = true;
+    const corpo = { usuario: $("u-usuario").value.trim(), nome: $("u-nome").value.trim() || undefined, senha: $("u-senha").value || undefined, admin: $("u-admin").checked };
+    const b = $("u-salvar"); b.disabled = true; b.textContent = "Salvando…";
+    try {
+      await api("POST", "/painel/usuarios", corpo);
+      ev.target.reset();
+      abrirUsuarios();
+    } catch (e) { c.textContent = e.message; c.hidden = false; }
+    finally { b.disabled = false; b.textContent = "Cadastrar usuário"; }
+  });
+
   // ---------- roteamento ----------
   function rotear() {
     const m = location.hash.match(/^#\/([0-9a-f-]{36})$/);
     if (m) { abrirDetalhe(m[1]); return; }
+    if (location.hash === "#/modelos" && admin) { window.CSIFolha.limpar($("folha")); abrirModelos(); return; }
+    if (location.hash === "#/usuarios" && admin) { window.CSIFolha.limpar($("folha")); abrirUsuarios(); return; }
     tela("tela-lista");
+    window.CSIFolha.limpar($("folha"));
+    $("tabela").classList.toggle("com-acoes", admin);
     carregarLista();
   }
   window.addEventListener("hashchange", () => { if (lerSessao()) rotear(); });
@@ -244,6 +450,7 @@
     try {
       const eu = await api("GET", "/painel/eu");
       $("usuario").textContent = semDominio(eu.nome);
+      admin = eu.admin === true;
     } catch (e) {
       if (e.status === 403) { sairLocal(); irLogin(e.message); }
       else if (e.status !== 401 && e.message !== "sem sessão") irLogin(e.message);

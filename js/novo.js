@@ -1,52 +1,152 @@
+// Novo protocolo: os campos vêm do modelo escolhido (Correspondência, Material, Aviso…), na mesma ordem da folha impressa.
 (function () {
-  const { chamar, dispositivo } = window.CSIUtil;
+  const { el, chamar, dispositivo } = window.CSIUtil;
   const $ = (id) => document.getElementById(id);
-  const PADRAO = "CSI";
+  const PADRAO_CSI = "CSI";
+  const MAX_ITENS = 30;
+
+  let modelos = [], atual = null; // atual = { id, nome, config }
+  let linhasItens = [];           // [{ descricao, serie, complemento, qtd }] (elementos <input>)
+
+  function campo(rotulo, entrada, opc) {
+    return el("div", { class: "campo" }, el("label", { for: entrada.id }, rotulo, opc ? el("span", { class: "opc" }, " (opcional)") : null), entrada);
+  }
+  const texto = (id, max) => el("input", { type: "text", id, maxlength: max, autocomplete: "off" });
+
+  function erro(msg) {
+    const c = $("erro");
+    c.textContent = msg || ""; c.hidden = !msg;
+    if (msg) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
 
   // Sugere "CSI" do lado que é a clínica, sem sobrescrever o que a pessoa digitou.
   let sugerido = { remetente: "", destinatario: "" };
   function sugerir() {
+    if (!$("remetente")) return;
     const tipo = document.querySelector("input[name=tipo]:checked").value;
     const alvo = tipo === "entrega" ? "remetente" : "destinatario";
     const outro = tipo === "entrega" ? "destinatario" : "remetente";
-    if ($(outro).value === PADRAO && sugerido[outro] === PADRAO) $(outro).value = "";
+    if ($(outro).value === PADRAO_CSI && sugerido[outro] === PADRAO_CSI) $(outro).value = "";
     sugerido[outro] = "";
-    if (!$(alvo).value.trim()) { $(alvo).value = PADRAO; sugerido[alvo] = PADRAO; }
+    if (!$(alvo).value.trim()) { $(alvo).value = PADRAO_CSI; sugerido[alvo] = PADRAO_CSI; }
   }
-  document.querySelectorAll("input[name=tipo]").forEach((r) => r.addEventListener("change", sugerir));
-  sugerir();
 
-  function erro(msg) {
-    const c = $("erro");
-    c.textContent = msg || "";
-    c.hidden = !msg;
-    if (msg) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  let seqItem = 0; // só para dar ids únicos aos campos (ligam rótulo e campo)
+  function linhaItem(cfg, n) {
+    const ci = cfg.itens, uid = ++seqItem;
+    const f = { descricao: texto(`item-${uid}-descricao`, 300) };
+    const extras = [];
+    for (const [k, max] of [["serie", 100], ["complemento", 200], ["qtd", 20]]) {
+      if (!ci[k]) continue;
+      f[k] = texto(`item-${uid}-${k}`, max);
+      if (k === "qtd") { f[k].inputMode = "numeric"; f[k].maxLength = 6; }
+      extras.push(campo(ci[k], f[k]));
+    }
+    const caixa = el("div", { class: "item-linha" },
+      el("div", { class: "item-cab" }, el("strong", {}, "Item " + String(n + 1).padStart(2, "0")),
+        n === 0 ? null : el("button", { type: "button", class: "botao sec pequeno", onclick: () => { caixa.remove(); linhasItens = linhasItens.filter((x) => x !== f); renumerar(); } }, "Remover")),
+      campo(ci.descricao, f.descricao), extras.length ? el("div", { class: "linha " + (extras.length > 1 ? "tres" : "duas") }, extras) : null);
+    linhasItens.push(f);
+    return caixa;
   }
+  function renumerar() {
+    document.querySelectorAll("#lista-itens .item-linha .item-cab strong").forEach((s, i) => { s.textContent = "Item " + String(i + 1).padStart(2, "0"); });
+  }
+
+  function montarCampos() {
+    const cfg = atual.config;
+    linhasItens = []; sugerido = { remetente: "", destinatario: "" };
+    const partes = [];
+    if (cfg.assunto.mostrar) {
+      const a = texto("assunto", 200); a.value = cfg.assunto.padrao || "";
+      partes.push(campo(cfg.assunto.rotulo, a, true));
+    }
+    const lado = (c, idEmpresa, idResp) => el("fieldset", { class: "quadro-form" }, el("legend", {}, c.rotulo),
+      campo(c.empresa, texto(idEmpresa, 200)), c.responsavel ? campo(c.responsavel, texto(idResp, 200), true) : null);
+    partes.push(el("div", { class: "linha duas" }, lado(cfg.remetente, "remetente", "rem-resp"), lado(cfg.destinatario, "destinatario", "dest-resp")));
+    if (cfg.itens.mostrar) {
+      const lista = el("div", { id: "lista-itens" });
+      lista.append(linhaItem(cfg, 0));
+      const mais = el("button", { type: "button", class: "botao sec pequeno", onclick: () => {
+        if (linhasItens.length >= MAX_ITENS) return erro(`No máximo ${MAX_ITENS} itens.`);
+        lista.append(linhaItem(cfg, linhasItens.length));
+        linhasItens[linhasItens.length - 1].descricao.focus();
+      } }, "+ Adicionar item");
+      partes.push(el("fieldset", { class: "quadro-form" }, el("legend", {}, cfg.itens.titulo), lista, mais));
+    }
+    if (cfg.observacoes.mostrar) {
+      const t = el("textarea", { id: "observacoes", maxlength: 1000 });
+      partes.push(campo(cfg.observacoes.rotulo, t, true));
+    }
+    $("campos").replaceChildren(...partes);
+    $("previstas").value = cfg.assinaturas;
+    sugerir();
+  }
+
+  function escolher(m) {
+    atual = m;
+    document.querySelectorAll("#modelos input").forEach((i) => { i.checked = i.value === (m.id || ""); });
+    montarCampos();
+  }
+
+  function montarModelos() {
+    const caixa = $("modelos");
+    caixa.replaceChildren(...modelos.map((m) => el("div", {},
+      el("input", { type: "radio", name: "modelo", id: "m-" + m.id, value: m.id, onchange: () => escolher(m) }),
+      el("label", { for: "m-" + m.id }, el("strong", {}, m.nome), m.descricao ? el("span", {}, m.descricao) : null))));
+    $("bloco-modelos").hidden = modelos.length < 2;
+  }
+
+  async function iniciar() {
+    try {
+      const r = await chamar("GET", "/modelos");
+      modelos = r.itens || [];
+    } catch (e) {
+      $("carregando").textContent = e.message; $("carregando").className = "caixa-erro";
+      return;
+    }
+    // Sem nenhum modelo ativo, usa o modelo padrão (igual ao PDF "Protocolo em branco").
+    if (!modelos.length) modelos = [{ id: "", nome: "Protocolo", descricao: "", config: window.CSIModelo.PADRAO }];
+    montarModelos();
+    $("carregando").hidden = true; $("form").hidden = false;
+    escolher(modelos[0]);
+  }
+
+  document.querySelectorAll("input[name=tipo]").forEach((r) => r.addEventListener("change", sugerir));
 
   $("form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     erro("");
+    const cfg = atual.config;
+    const v = (id) => ($(id) ? $(id).value.trim() : "");
     const dados = {
-      tipo: document.querySelector("input[name=tipo]:checked").value,
-      remetente: $("remetente").value.trim(),
-      destinatario: $("destinatario").value.trim(),
-      endereco: $("endereco").value.trim(),
-      descricao: $("descricao").value.trim(),
-      assinaturas_previstas: Number($("previstas").value || 1),
-      site: $("site").value,
-      dispositivo: dispositivo(),
+      assunto: v("assunto"), remetente: v("remetente"), remetente_responsavel: v("rem-resp"),
+      destinatario: v("destinatario"), destinatario_responsavel: v("dest-resp"), observacoes: v("observacoes"),
+      itens: linhasItens.map((f) => Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim()]))),
     };
-    if (!dados.remetente) return erro("Preencha: de quem (remetente).");
-    if (!dados.destinatario) return erro("Preencha: para quem (destinatário).");
-    if (!dados.descricao) return erro("Descreva o que está sendo entregue.");
-    if (!Number.isInteger(dados.assinaturas_previstas) || dados.assinaturas_previstas < 1 || dados.assinaturas_previstas > 20)
+    const corpo = {
+      tipo: document.querySelector("input[name=tipo]:checked").value,
+      modelo_id: atual.id || undefined, dados,
+      assinaturas_previstas: Number($("previstas").value || 1),
+      site: $("site").value, dispositivo: dispositivo(),
+    };
+    if (!dados.remetente) return erro(`Preencha: ${cfg.remetente.empresa} (${cfg.remetente.rotulo}).`);
+    if (!dados.destinatario) return erro(`Preencha: ${cfg.destinatario.empresa} (${cfg.destinatario.rotulo}).`);
+    if (cfg.itens.mostrar) {
+      const preenchidos = dados.itens.filter((i) => Object.values(i).some(Boolean));
+      if (!preenchidos.length) return erro(`Informe pelo menos um item (${cfg.itens.descricao}).`);
+      if (preenchidos.some((i) => !i.descricao)) return erro(`Preencha o campo "${cfg.itens.descricao}" de cada item.`);
+    }
+    if (!Number.isInteger(corpo.assinaturas_previstas) || corpo.assinaturas_previstas < 1 || corpo.assinaturas_previstas > 20)
       return erro("A quantidade de assinaturas deve ser de 1 a 20.");
 
     const b = $("enviar");
     b.disabled = true; b.textContent = "Criando…";
     try {
-      const r = await chamar("POST", "/protocolos", dados);
-      window.CSIMeus.salvar(r.token, { ...dados, numero: r.numero, assinaturas: 0, situacao: "aberto", criado_em: new Date().toISOString() });
+      const r = await chamar("POST", "/protocolos", corpo);
+      const resumo = dados.itens.map((i) => i.descricao).filter(Boolean).join(", ") || dados.assunto || dados.observacoes || "";
+      window.CSIMeus.salvar(r.token, { tipo: corpo.tipo, remetente: dados.remetente, destinatario: dados.destinatario, descricao: resumo,
+        assinaturas_previstas: corpo.assinaturas_previstas, numero: r.numero, assinaturas: 0, situacao: "aberto", criado_em: new Date().toISOString() });
       try { sessionStorage.setItem("csi_novo", r.token); } catch (_) { /* sem aviso de "novo" */ }
       location.href = "p.html#" + r.token;
     } catch (e) {
@@ -54,4 +154,6 @@
       b.disabled = false; b.textContent = "Criar protocolo";
     }
   });
+
+  iniciar();
 })();
