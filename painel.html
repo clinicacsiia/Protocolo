@@ -9,6 +9,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Histórico — CSI Protocolo</title>
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/folha.css">
 </head>
 <body>
   <header class="topo">
@@ -102,13 +103,16 @@
     <!-- Detalhe -->
     <div id="tela-detalhe" hidden>
       <p class="nao-imprimir"><a href="#" id="voltar">← Voltar ao histórico</a></p>
-      <p class="so-impressao"><strong>CSI — Comprovante de protocolo de correspondência</strong></p>
       <div id="detalhe"></div>
     </div>
   </main>
 
+  <!-- Folha A4 que sai na impressão (escondida na tela) -->
+  <div id="folha" class="folha" aria-hidden="true"></div>
+
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/folha.js"></script>
   <script src="js/meus-local.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/painel.js"></script>

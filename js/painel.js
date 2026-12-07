@@ -201,8 +201,9 @@
       } }, "Cancelar protocolo"));
     }
 
+    window.CSIFolha.montar($("folha"), p, p.assinaturas, { anexo: true });
     $("detalhe").replaceChildren(
-      el("section", { class: "cartao" },
+      el("section", { class: "cartao nao-imprimir" },
         el("div", { class: "titulo-protocolo" },
           el("span", { class: "numero" }, "Nº " + p.numero),
           el("span", { class: "selo " + p.situacao }, ROTULO_SIT[p.situacao] || p.situacao)),
@@ -218,8 +219,8 @@
           linhaDado("Criado a partir do IP", p.criado_ip)),
         acoes),
       p.assinaturas.length
-        ? el("section", {}, p.assinaturas.map((a, i) => cartaoAssinatura(a, i + 1)))
-        : el("section", { class: "cartao vazio" }, "Nenhuma assinatura registrada."),
+        ? el("section", { class: "nao-imprimir" }, p.assinaturas.map((a, i) => cartaoAssinatura(a, i + 1)))
+        : el("section", { class: "cartao vazio nao-imprimir" }, "Nenhuma assinatura registrada."),
       el("section", { class: "cartao nao-imprimir" },
         el("h2", {}, "Histórico"),
         el("ul", { class: "linha-tempo" }, p.eventos.map((e) => {
@@ -235,6 +236,7 @@
     const m = location.hash.match(/^#\/([0-9a-f-]{36})$/);
     if (m) { abrirDetalhe(m[1]); return; }
     tela("tela-lista");
+    window.CSIFolha.limpar($("folha"));
     carregarLista();
   }
   window.addEventListener("hashchange", () => { if (lerSessao()) rotear(); });

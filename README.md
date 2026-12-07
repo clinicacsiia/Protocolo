@@ -9,6 +9,16 @@ Livro de protocolo de correspondência da CSI. Quem entrega ou recebe algo assin
 - **Assinar** (`p.html#<token>`): sem login. Nome completo, CPF, telefone (opcional) e assinatura com o dedo. Cada protocolo tem um **QR Code** que abre essa página em outro celular. Um protocolo pode ter de 1 a 20 assinaturas e fecha sozinho quando a última é colhida.
 - **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
 
+## Impressão (folha A4)
+
+O botão **Imprimir comprovante** (na tela do protocolo e no painel) imprime a folha **Protocolo** em A4, no modelo "Protocolo em branco CSI": logo, Assunto/Nº, quadros Remetente e Destinatário, tabela de Itens, Observações, declaração de recebimento, **Entregue por / Recebido por** e rodapé com 1ª/2ª via.
+
+- Preenchida com os dados do protocolo: o *assunto* vem do tipo (entrega/recebimento), cada linha da descrição vira um item e o endereço vai em Observações. Campos que o sistema não colhe (responsável do remetente, nº de série, complemento, quantidade, "Entregue por") ficam em branco para preencher à mão.
+- **Depois de assinado**, cada pessoa aparece em *Recebido por* com nome, **assinatura desenhada**, data e (no painel) CPF mascarado. Mais de uma assinatura segue em folhas de continuação.
+- A imagem da assinatura só sai do servidor para o **painel** (com login). Na tela pública do protocolo, a folha mostra a assinatura de quem assinou *naquele aparelho, naquela sessão*; as demais saem com nome e data. Para a folha completa de qualquer protocolo, imprima pelo Histórico.
+- Imprimindo pelo painel, uma última folha traz o **registro eletrônico** de cada assinatura (hora do servidor, IP, aparelho, localização e impressão digital).
+- Arquivos: `js/folha.js` (monta a folha), `css/folha.css` (layout e cores do PDF de referência), `img/logo-csi.png`.
+
 ## Onde ficam os dados
 
 Projeto Supabase **Indicadores**, em um schema próprio e separado: `protocolo` (não toca em `public` nem em `dw`).
@@ -28,7 +38,7 @@ Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerra
 
 ```
 index.html (início), novo.html, meus.html, p.html, painel.html   telas (HTML/CSS/JS puro, sem build)
-css/ js/ vendor/                  estilos, scripts e gerador de QR Code
+css/ js/ img/ vendor/             estilos, scripts, logo e gerador de QR Code
 supabase/functions/protocolo-api/index.ts   API (Edge Function, Deno)
 dev/servidor-local.cjs            servidor de teste local com API simulada (não faz parte do site)
 ```
@@ -48,7 +58,7 @@ O site é publicado pelo **GitHub Pages** (*Settings → Pages → Deploy from a
 node dev/servidor-local.cjs 5177   # abre http://localhost:5177
 ```
 
-Login de teste do painel (somente no servidor local): `teste@csi` / `ok`.
+Login de teste do painel (somente no servidor local): usuário `teste` / senha `ok`.
 
 ## Observações legais
 

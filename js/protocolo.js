@@ -7,6 +7,24 @@
   const link = location.origin + location.pathname + "#" + token;
   let proto = null, pad = null, enviando = false;
 
+  // A imagem da assinatura não sai do servidor por este link (só pelo painel, com login).
+  // Por isso a folha impressa aqui mostra a assinatura de quem assinou NESTE aparelho, nesta sessão.
+  const CHAVE_FIRMAS = "csi_firmas_" + token;
+  function lerFirmas() {
+    try { return JSON.parse(sessionStorage.getItem(CHAVE_FIRMAS) || "[]"); } catch (_) { return []; }
+  }
+  function guardarFirma(f) {
+    try { sessionStorage.setItem(CHAVE_FIRMAS, JSON.stringify([...lerFirmas(), f])); } catch (_) { /* sem a imagem na impressão */ }
+  }
+  function renderFolha() {
+    const firmas = lerFirmas();
+    const ass = proto.assinaturas.map((a) => {
+      const f = firmas.find((x) => x.assinado_em === a.assinado_em) || firmas.find((x) => x.nome === a.nome);
+      return f ? { ...a, assinatura_png: f.png, hash: f.hash } : a;
+    });
+    window.CSIFolha.montar($("folha"), proto, ass);
+  }
+
   function mostrarFalha(msg) {
     $("carregando").hidden = true; $("conteudo").hidden = true; $("falha").hidden = false;
     if (msg) $("falha-msg").textContent = msg;
@@ -38,6 +56,7 @@
       barra,
       n ? lista : el("p", { class: "ajuda" }, "Nenhuma assinatura ainda."));
     document.title = `Protocolo ${p.numero} — CSI Protocolo`;
+    renderFolha();
   }
 
   function renderQr() {
@@ -173,11 +192,13 @@
       b.disabled = true; b.textContent = "Assinando…";
       try {
         const localizacao = $("geo").checked ? await posicao() : null;
+        const png = pad.png();
         const r = await chamar("POST", "/protocolos/" + token + "/assinaturas", {
           nome, cpf: $("cpf").value.replace(/\D/g, ""), telefone: tel || undefined,
-          assinatura_png: pad.png(), aceite: true, dispositivo: dispositivo(),
+          assinatura_png: png, aceite: true, dispositivo: dispositivo(),
           localizacao: localizacao || undefined, site: $("site").value,
         });
+        guardarFirma({ nome, assinado_em: r.assinado_em, png, hash: r.hash });
         mostrarSucesso(r);
         carregar(false);
       } catch (e) {
