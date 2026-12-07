@@ -55,6 +55,15 @@
     if (aberto && pad) pad.ajustar();
   }
 
+  // Mantém a cópia local (lista "Meus protocolos") em dia e mostra o botão certo.
+  function sincronizarLista() {
+    const M = window.CSIMeus;
+    if (M.obter(token)) M.mesclar(token, proto);
+    const salvo = !!M.obter(token);
+    $("acompanhar").hidden = salvo;
+    $("ver-meus").hidden = !salvo;
+  }
+
   async function carregar(primeira) {
     try {
       proto = await chamar("GET", "/protocolos/" + token);
@@ -65,6 +74,7 @@
     $("carregando").hidden = true; $("falha").hidden = true; $("conteudo").hidden = false;
     renderResumo();
     atualizarBlocos();
+    sincronizarLista();
     if (primeira) {
       renderQr();
       let novo = null;
@@ -92,6 +102,7 @@
 
   function limparFormulario() {
     $("nome").value = ""; $("cpf").value = ""; $("telefone").value = "";
+    $("msg-cpf").textContent = ""; $("cpf").removeAttribute("aria-invalid");
     $("aceite").checked = false; $("geo").checked = false;
     pad.limpar(); erro("");
   }
@@ -122,7 +133,24 @@
     });
     $("dica").hidden = false;
     $("limpar").addEventListener("click", () => { pad.limpar(); $("dica").hidden = false; });
-    $("cpf").addEventListener("input", (e) => { e.target.value = mascaraCpf(e.target.value); });
+    // Valida o CPF (dígitos verificadores) assim que os 11 números são digitados.
+    // Isto confere se o número é válido, não se pertence à pessoa que assina.
+    function conferirCpf(final) {
+      const campo = $("cpf"), msg = $("msg-cpf");
+      const n = campo.value.replace(/\D/g, "").length;
+      msg.classList.remove("certo");
+      campo.removeAttribute("aria-invalid");
+      if (n === 0) { msg.textContent = ""; return true; }
+      if (n < 11) {
+        if (final) { msg.textContent = "CPF incompleto: faltam números."; campo.setAttribute("aria-invalid", "true"); return false; }
+        msg.textContent = ""; return false;
+      }
+      if (!cpfValido(campo.value)) { msg.textContent = "CPF inválido. Confira os números."; campo.setAttribute("aria-invalid", "true"); return false; }
+      msg.textContent = "✓ CPF válido"; msg.classList.add("certo");
+      return true;
+    }
+    $("cpf").addEventListener("input", (e) => { e.target.value = mascaraCpf(e.target.value); conferirCpf(false); });
+    $("cpf").addEventListener("blur", () => conferirCpf(true));
     $("telefone").addEventListener("input", (e) => { e.target.value = mascaraTelefone(e.target.value); });
 
     $("form").addEventListener("submit", async (ev) => {
@@ -131,7 +159,7 @@
       erro("");
       const nome = $("nome").value.trim().replace(/\s+/g, " ");
       if (nome.length < 5 || !nome.includes(" ")) return erro("Informe o nome completo.");
-      if (!cpfValido($("cpf").value)) return erro("CPF inválido. Confira os números.");
+      if (!conferirCpf(true)) { $("cpf").focus(); return erro("CPF inválido. Confira os números."); }
       const tel = $("telefone").value.replace(/\D/g, "");
       if (tel && (tel.length < 10 || tel.length > 13)) return erro("Telefone inválido. Informe DDD + número ou deixe em branco.");
       if (!pad.valido()) return erro("Desenhe a sua assinatura no quadro.");
@@ -171,6 +199,10 @@
       });
     }
     $("imprimir").addEventListener("click", () => window.print());
+    $("acompanhar").addEventListener("click", () => {
+      window.CSIMeus.salvar(token, proto);
+      sincronizarLista();
+    });
   }
 
   window.addEventListener("hashchange", () => location.reload());

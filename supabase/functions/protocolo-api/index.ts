@@ -225,6 +225,20 @@ async function verProtocolo(req: Request, token: string) {
   return json({ ...pub, assinaturas: ass });
 }
 
+// Situação de vários protocolos de uma vez (tela "Meus protocolos"; os tokens vêm da lista guardada no celular).
+async function situacaoLote(req: Request) {
+  await limitar(`lote:${ipDe(req)}`, 60, "1 minute");
+  const b = await corpo(req);
+  const tokens = [...new Set(Array.isArray(b.tokens) ? b.tokens.filter((t: unknown) => typeof t === "string" && TOKEN_RE.test(t)) : [])].slice(0, 50) as string[];
+  if (!tokens.length) return json({ itens: [] });
+  const rows = await sql`
+    select p.token, p.numero, p.situacao, p.assinaturas_previstas, p.concluido_em,
+           (select count(*) from protocolo.assinatura a where a.protocolo_id = p.id)::int as assinaturas
+    from protocolo.protocolo p
+    where p.token in ${sql(tokens)}`;
+  return json({ itens: rows });
+}
+
 async function assinar(req: Request, token: string) {
   const ip = ipDe(req);
   await limitar(`assinar:${ip}`, 30, "1 hour");
@@ -362,6 +376,7 @@ Deno.serve(async (req) => {
 
     if (seg[0] === "protocolos") {
       if (seg.length === 1 && m === "POST") return await criarProtocolo(req);
+      if (seg.length === 2 && seg[1] === "situacao" && m === "POST") return await situacaoLote(req);
       if (seg.length >= 2 && !TOKEN_RE.test(seg[1])) throw new HttpErr(404, "Protocolo não encontrado");
       if (seg.length === 2 && m === "GET") return await verProtocolo(req, seg[1]);
       if (seg.length === 3 && seg[2] === "assinaturas" && m === "POST") return await assinar(req, seg[1]);

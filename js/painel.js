@@ -20,13 +20,32 @@
   }
   function sairLocal() { sessionStorage.removeItem(CHAVE); }
 
+  // Mesma regra dos Indicadores: quem digita só o usuário (ex.: "ana") entra como "ana@csi.local".
+  const DOMINIO_INTERNO = "csi.local";
+  function usuarioParaEmail(v) {
+    const u = String(v || "").trim().toLowerCase();
+    return u.includes("@") ? u : `${u}@${DOMINIO_INTERNO}`;
+  }
+  const semDominio = (e) => String(e || "").replace(/@csi\.local$/i, "");
+
   async function authFetch(rota, corpo) {
-    const r = await fetch(SB + "/auth/v1/token?grant_type=" + rota, {
-      method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(corpo),
-    });
+    let r;
+    try {
+      r = await fetch(SB + "/auth/v1/token?grant_type=" + rota, {
+        method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(corpo),
+      });
+    } catch (_) {
+      const e = new Error("Sem conexão. Verifique a internet e tente de novo.");
+      e.status = 0; throw e;
+    }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const e = new Error(r.status === 400 || r.status === 401 ? "E-mail ou senha incorretos." : "Não foi possível entrar agora. Tente de novo.");
+      let msg = "Não foi possível entrar agora. Tente de novo.";
+      if (d.error_code === "user_banned" || /banned/i.test(d.msg || d.message || ""))
+        msg = "Seu pedido de acesso ainda aguarda a aprovação de um administrador.";
+      else if (r.status === 400 || r.status === 401) msg = "Usuário ou senha incorretos.";
+      else if (r.status === 429) msg = "Muitas tentativas. Aguarde um pouco e tente de novo.";
+      const e = new Error(msg);
       e.status = r.status; throw e;
     }
     return d;
@@ -65,8 +84,9 @@
   $("form-login").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const c = $("erro-login"); c.hidden = true;
-    const email = $("email").value.trim(), senha = $("senha").value;
-    if (!email || !senha) { c.textContent = "Informe e-mail e senha."; c.hidden = false; return; }
+    const usuario = $("usuario-login").value.trim(), senha = $("senha").value;
+    if (!usuario || !senha) { c.textContent = "Informe usuário e senha."; c.hidden = false; return; }
+    const email = usuarioParaEmail(usuario);
     const b = $("entrar"); b.disabled = true; b.textContent = "Entrando…";
     try {
       gravarSessao(await authFetch("password", { email, password: senha }));
@@ -223,7 +243,7 @@
     if (!(await tokenValido())) return irLogin("");
     try {
       const eu = await api("GET", "/painel/eu");
-      $("usuario").textContent = eu.nome;
+      $("usuario").textContent = semDominio(eu.nome);
     } catch (e) {
       if (e.status === 403) { sairLocal(); irLogin(e.message); }
       else if (e.status !== 401 && e.message !== "sem sessão") irLogin(e.message);

@@ -16,6 +16,13 @@
   document.querySelectorAll("input[name=tipo]").forEach((r) => r.addEventListener("change", sugerir));
   sugerir();
 
+  // Atalho no topo com a quantidade de protocolos ainda aguardando assinatura neste celular.
+  const abertos = window.CSIMeus.quantosAbertos();
+  if (abertos) {
+    const e = document.createElement("span"); e.className = "contador"; e.textContent = String(abertos);
+    $("meus").append(e);
+  }
+
   function erro(msg) {
     const c = $("erro");
     c.textContent = msg || "";
@@ -46,6 +53,7 @@
     b.disabled = true; b.textContent = "Criando…";
     try {
       const r = await chamar("POST", "/protocolos", dados);
+      window.CSIMeus.salvar(r.token, { ...dados, numero: r.numero, assinaturas: 0, situacao: "aberto", criado_em: new Date().toISOString() });
       try { sessionStorage.setItem("csi_novo", r.token); } catch (_) { /* sem aviso de "novo" */ }
       location.href = "p.html#" + r.token;
     } catch (e) {

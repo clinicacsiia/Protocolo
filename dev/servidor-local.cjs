@@ -39,6 +39,12 @@ async function api(req, res, rota, url) {
       protocolos.unshift(p); eventos.push({ pid: p.id, tipo: "criado", criado_em: p.criado_em });
       return enviar(res, 201, { numero: p.numero, token: p.token });
     }
+    if (seg[1] === "situacao" && m === "POST") {
+      const b = await ler(req);
+      const itens = protocolos.filter((x) => (b.tokens || []).includes(x.token))
+        .map((x) => ({ token: x.token, numero: x.numero, situacao: x.situacao, assinaturas_previstas: x.assinaturas_previstas, concluido_em: x.concluido_em, assinaturas: x.assinaturas.length }));
+      return enviar(res, 200, { itens });
+    }
     const p = protocolos.find((x) => x.token === seg[1]);
     if (!p) return enviar(res, 404, { erro: "Protocolo não encontrado" });
     if (seg.length === 2 && m === "GET") {
@@ -64,7 +70,7 @@ async function api(req, res, rota, url) {
   }
   if (seg[0] === "painel") {
     if (req.headers.authorization !== "Bearer token-teste") return enviar(res, 401, { erro: "Sessão expirada. Entre novamente." });
-    if (seg[1] === "eu") return enviar(res, 200, { email: "teste@csi", nome: "Usuário de Teste" });
+    if (seg[1] === "eu") return enviar(res, 200, { email: "teste@csi.local", nome: "teste@csi.local" });
     if (seg[1] === "protocolos" && seg.length === 2) {
       const q = (url.searchParams.get("q") || "").toLowerCase(), sit = url.searchParams.get("situacao");
       const itens = protocolos.filter((p) => (!sit || p.situacao === sit) && (!q || [p.numero, p.destinatario, p.remetente, p.descricao, ...p.assinaturas.map((a) => a.nome)].join(" ").toLowerCase().includes(q)))
@@ -85,7 +91,7 @@ http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/__api")) return api(req, res, url.pathname.slice(6), url);
   if (url.pathname === "/__sb/auth/v1/token") {
     const b = await ler(req);
-    if (url.searchParams.get("grant_type") === "password" && b.email === "teste@csi" && b.password === "ok")
+    if (url.searchParams.get("grant_type") === "password" && b.email === "teste@csi.local" && b.password === "ok")
       return enviar(res, 200, { access_token: "token-teste", refresh_token: "r", expires_in: 3600 });
     return enviar(res, 400, { error: "invalid_grant" });
   }

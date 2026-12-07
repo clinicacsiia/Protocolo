@@ -196,3 +196,18 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .botoes.centro { justify-content: center; }
 
 #resumo h3 { margin-top: 1.1rem; }
+
+/* ---------- meus protocolos ---------- */
+.cabeca-lista { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.cabeca-lista h1 { margin: 0; }
+.contador { display: inline-block; min-width: 1.6rem; text-align: center; font-size: .85rem; font-weight: 700; background: var(--azul); color: var(--branco); border-radius: 999px; padding: .05rem .5rem; vertical-align: middle; }
+.item-meu { border: 1px solid var(--borda); border-radius: 12px; padding: .9rem; margin-top: .8rem; background: var(--branco); }
+.item-meu .botoes { margin-top: .7rem; }
+.numero-menor { font-size: 1.15rem; color: var(--azul-escuro); }
+.linha-item { margin: 0 0 .3rem; font-weight: 600; word-break: break-word; }
+.item-meu .ajuda { margin: .15rem 0; }
+details > summary { cursor: pointer; padding: .2rem 0; }
+.botao.no-topo .contador { background: var(--branco); color: var(--azul); margin-left: .35rem; }
+
+input[aria-invalid="true"] { border-color: var(--erro); }
+.erro.certo { color: var(--azul); font-weight: 600; }

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4ea2">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://syhcvonwthtqalpjcmtj.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Meus protocolos — CSI Protocolo</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="dentro">
+      <a class="marca" href="./">
+        <span class="logo">CSI</span>
+        <span class="nome">Protocolo<span class="sub">Meus protocolos</span></span>
+      </a>
+      <span class="espaco"></span>
+      <a class="botao no-topo" href="./">Novo protocolo</a>
+    </div>
+  </header>
+
+  <main>
+    <div id="aviso" class="caixa-info" role="status" hidden></div>
+
+    <section class="cartao">
+      <div class="cabeca-lista">
+        <h1>Aguardando assinatura <span class="contador" id="n-abertos">0</span></h1>
+        <button type="button" class="botao sec pequeno" id="atualizar">Atualizar</button>
+      </div>
+      <p class="ajuda" id="atualizado">Esta lista fica guardada só neste celular.</p>
+      <div id="abertos"></div>
+    </section>
+
+    <section class="cartao" id="bloco-encerrados" hidden>
+      <details id="detalhes-encerrados">
+        <summary><strong>Já assinados ou cancelados</strong> <span class="contador" id="n-encerrados">0</span></summary>
+        <p class="ajuda">Cópia guardada neste celular. O registro oficial continua no painel da CSI.</p>
+        <div id="encerrados"></div>
+        <div class="botoes">
+          <button type="button" class="botao perigo pequeno" id="limpar-encerrados">Limpar esta lista</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    Para acompanhar um protocolo criado em outro celular, abra o link dele e toque em “Acompanhar no meu celular”.
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/comum.js"></script>
+  <script src="js/meus-local.js"></script>
+  <script src="js/meus.js"></script>
+</body>
+</html>
