@@ -64,6 +64,11 @@
     const lado = (c, idEmpresa, idResp) => el("fieldset", { class: "quadro-form" }, el("legend", {}, c.rotulo),
       campo(c.empresa, texto(idEmpresa, 200)), c.responsavel ? campo(c.responsavel, texto(idResp, 200), true) : null);
     partes.push(el("div", { class: "linha duas" }, lado(cfg.remetente, "remetente", "rem-resp"), lado(cfg.destinatario, "destinatario", "dest-resp")));
+    if (cfg.endereco) {
+      partes.push(el("fieldset", { class: "quadro-form" }, el("legend", {}, "Endereço de entrega"),
+        el("div", { class: "linha duas" }, campo("Rua", texto("rua", 200)), campo("Número (ou s/n)", texto("numero-endereco", 30))),
+        campo("Complemento / Bairro / Cidade", texto("complemento-endereco", 200), true)));
+    }
     if (cfg.itens.mostrar) {
       const lista = el("div", { id: "lista-itens" });
       lista.append(linhaItem(cfg, 0));
@@ -76,7 +81,7 @@
     }
     if (cfg.observacoes.mostrar) {
       const t = el("textarea", { id: "observacoes", maxlength: 1000 });
-      partes.push(campo(cfg.observacoes.rotulo, t, true));
+      partes.push(campo(cfg.observacoes.rotulo, t, !cfg.endereco));
     }
     $("campos").replaceChildren(...partes);
     $("previstas").value = cfg.assinaturas;
@@ -137,6 +142,7 @@
     const dados = {
       assunto: v("assunto"), remetente: v("remetente"), remetente_responsavel: v("rem-resp"),
       destinatario: v("destinatario"), destinatario_responsavel: v("dest-resp"), observacoes: v("observacoes"),
+      rua: v("rua"), numero: v("numero-endereco"), complemento_endereco: v("complemento-endereco"),
       itens: linhasItens.map((f) => Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim()]))),
     };
     const corpo = {
@@ -147,6 +153,8 @@
     };
     if (!dados.remetente) return erro(`Preencha: ${cfg.remetente.empresa} (${cfg.remetente.rotulo}).`);
     if (!dados.destinatario) return erro(`Preencha: ${cfg.destinatario.empresa} (${cfg.destinatario.rotulo}).`);
+    if (cfg.endereco && (!dados.rua || !dados.numero)) return erro("Preencha a rua e o número (ou s/n) da entrega.");
+    if (cfg.endereco && !dados.observacoes) return erro("Preencha a discriminação da correspondência.");
     if (cfg.itens.mostrar) {
       const preenchidos = dados.itens.filter((i) => Object.values(i).some(Boolean));
       if (!preenchidos.length) return erro(`Informe pelo menos um item (${cfg.itens.descricao}).`);

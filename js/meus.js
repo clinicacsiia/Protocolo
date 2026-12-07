@@ -91,7 +91,7 @@
     catch (e) { c.textContent = e.message; c.hidden = false; }
     finally { b.disabled = false; b.textContent = "Entrar"; }
   });
-  $("sair-meus").addEventListener("click", () => { S.sair(); $("ajuda-atribuidos").textContent = "Entre com seu usuário para ver os protocolos que foram atribuídos a você, em qualquer aparelho."; formLogin(""); });
+  $("sair-meus").addEventListener("click", () => { S.sair(); $("ajuda-atribuidos").textContent = "Entre para ver os protocolos atribuídos a você."; formLogin(""); });
 
   async function sincronizar() {
     carregarAtribuidos();

@@ -3,6 +3,7 @@
 (function () {
   const PADRAO = {
     titulo: "Protocolo",
+  endereco: false,
     assunto: { mostrar: true, rotulo: "Assunto", padrao: "" },
     remetente: { rotulo: "Remetente", empresa: "Empresa / Setor", responsavel: "Responsável" },
     destinatario: { rotulo: "Destinatário", empresa: "Empresa / Unidade", responsavel: "Responsável pelo recebimento" },
@@ -32,6 +33,7 @@
     const ass = Number.isInteger(c.assinaturas) ? Math.min(20, Math.max(1, c.assinaturas)) : P.assinaturas;
     return {
       titulo: txt(c.titulo, 60, P.titulo) || P.titulo,
+      endereco: bool(c.endereco, false),
       assunto: { mostrar: bool(a.mostrar, true), rotulo: txt(a.rotulo, 40, P.assunto.rotulo) || P.assunto.rotulo, padrao: txt(a.padrao, 200, "") },
       remetente: { rotulo: txt(r.rotulo, 40, P.remetente.rotulo) || P.remetente.rotulo, empresa: txt(r.empresa, 50, P.remetente.empresa) || P.remetente.empresa, responsavel: txt(r.responsavel, 50, P.remetente.responsavel) },
       destinatario: { rotulo: txt(d.rotulo, 40, P.destinatario.rotulo) || P.destinatario.rotulo, empresa: txt(d.empresa, 50, P.destinatario.empresa) || P.destinatario.empresa, responsavel: txt(d.responsavel, 50, P.destinatario.responsavel) },

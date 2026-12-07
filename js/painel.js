@@ -150,6 +150,7 @@
     const d = p.dados, cfg = window.CSIModelo.normalizar(p.formulario), ci = cfg.itens;
     const itens = (d.itens || []).map((i) => [i.descricao, ...["serie", "complemento", "qtd"].filter((k) => i[k]).map((k) => `${ci[k]}: ${i[k]}`)].join(" · "));
     return [
+      cfg.endereco ? linhaDado("Endereço de entrega", [d.rua, d.numero, d.complemento_endereco].filter(Boolean).join(", "), true) : null,
       d.assunto ? linhaDado(cfg.assunto.rotulo, d.assunto, true) : null,
       d.remetente_responsavel ? linhaDado(cfg.remetente.responsavel, d.remetente_responsavel) : null,
       d.destinatario_responsavel ? linhaDado(cfg.destinatario.responsavel, d.destinatario_responsavel) : null,
@@ -297,7 +298,7 @@
     const lerConfig = () => {
       const v = (id) => f(id).value, ck = (id) => f(id).checked, n = (id, d) => (Number.isInteger(Number(v(id))) && v(id) !== "" ? Number(v(id)) : d);
       return window.CSIModelo.normalizar({
-        titulo: v("m-titulo"),
+        titulo: v("m-titulo"), endereco: ck("m-endereco"),
         assunto: { mostrar: ck("m-ass-mostrar"), rotulo: v("m-ass-rotulo"), padrao: v("m-ass-padrao") },
         remetente: { rotulo: v("m-rem-rotulo"), empresa: v("m-rem-empresa"), responsavel: v("m-rem-resp") },
         destinatario: { rotulo: v("m-dest-rotulo"), empresa: v("m-dest-empresa"), responsavel: v("m-dest-resp") },
@@ -344,6 +345,7 @@
           cmp("Título do quadro", entrada("m-dest-rotulo", c.destinatario.rotulo, 40)), cmp("Rótulo do 1º campo", entrada("m-dest-empresa", c.destinatario.empresa, 50)),
           cmp("Rótulo do 2º campo", entrada("m-dest-resp", c.destinatario.responsavel, 50), "Deixe vazio para não pedir. Se ficar sem preencher, sai o nome de quem assinar."))),
       el("fieldset", { class: "quadro-form" }, el("legend", {}, "Tabela de itens"),
+        caixa("m-endereco", c.endereco, "Pedir endereço de entrega (rua e número) e discriminação obrigatória"),
         caixa("m-it-mostrar", c.itens.mostrar, "Pedir itens"),
         el("div", { class: "linha duas" }, cmp("Título da tabela", entrada("m-it-titulo", c.itens.titulo, 40)), cmp("Linhas impressas (mínimo)", num("m-it-linhas", c.itens.linhas, 1, 20))),
         el("p", { class: "ajuda" }, "Título de cada coluna. Deixe vazio para esconder a coluna."),
