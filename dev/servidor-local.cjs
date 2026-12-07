@@ -48,6 +48,8 @@ async function api(req, res, rota, url) {
         const m = b.modelo_id ? modelos.find((x) => x.id === b.modelo_id && x.ativo) : null;
         if (b.modelo_id && !m) return enviar(res, 400, { erro: "Modelo não encontrado ou desativado" });
         const cfg = m ? m.config : normalizar({}), d = b.dados;
+        if (cfg.endereco && (![d.rua, d.numero, d.observacoes].every((v) => typeof v === "string" && v.trim())))
+          return enviar(res, 400, { erro: "Preencha rua, número e discriminação" });
         const lim = (v) => String(v || "").trim();
         if (!lim(d.remetente)) return enviar(res, 400, { erro: "Preencha: " + cfg.remetente.empresa });
         if (!lim(d.destinatario)) return enviar(res, 400, { erro: "Preencha: " + cfg.destinatario.empresa });
@@ -62,6 +64,7 @@ async function api(req, res, rota, url) {
         extra = { modelo_nome: m ? m.nome : null, formulario: cfg, dados: { assunto: cfg.assunto.mostrar ? lim(d.assunto) || null : null,
           remetente_responsavel: cfg.remetente.responsavel ? lim(d.remetente_responsavel) || null : null,
           destinatario_responsavel: cfg.destinatario.responsavel ? lim(d.destinatario_responsavel) || null : null,
+          rua: cfg.endereco ? String(d.rua).trim().slice(0, 200) : null, numero: cfg.endereco ? String(d.numero).trim().slice(0, 30) : null, complemento_endereco: cfg.endereco ? String(d.complemento_endereco || "").trim().slice(0, 200) : null,
           itens, observacoes: cfg.observacoes.mostrar ? lim(d.observacoes) || null : null } };
       } else {
         for (const [k, n] of [["destinatario", "Destinatário"], ["remetente", "Remetente"], ["descricao", "Descrição"]])

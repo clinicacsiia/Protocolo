@@ -124,6 +124,7 @@ function textoLongo(v: unknown, max: number, campo: string): string | null {
 // Mesma normalização de js/modelo.js: só guarda chaves conhecidas, com tamanho limitado.
 const PADRAO = {
   titulo: "Protocolo",
+  endereco: false,
   assunto: { mostrar: true, rotulo: "Assunto", padrao: "" },
   remetente: { rotulo: "Remetente", empresa: "Empresa / Setor", responsavel: "Responsável" },
   destinatario: { rotulo: "Destinatário", empresa: "Empresa / Unidade", responsavel: "Responsável pelo recebimento" },
@@ -146,6 +147,7 @@ function normalizarConfig(c: any): Config {
   const a = o(c.assunto), r = o(c.remetente), d = o(c.destinatario), i = o(c.itens), ob = o(c.observacoes), e = o(c.entregue), rc = o(c.recebido);
   return {
     titulo: t(c.titulo, 60, P.titulo) || P.titulo,
+    endereco: b(c.endereco, false),
     assunto: { mostrar: b(a.mostrar, true), rotulo: t(a.rotulo, 40, P.assunto.rotulo) || P.assunto.rotulo, padrao: t(a.padrao, 200, "") },
     remetente: { rotulo: t(r.rotulo, 40, P.remetente.rotulo) || P.remetente.rotulo, empresa: t(r.empresa, 50, P.remetente.empresa) || P.remetente.empresa, responsavel: t(r.responsavel, 50, P.remetente.responsavel) },
     destinatario: { rotulo: t(d.rotulo, 40, P.destinatario.rotulo) || P.destinatario.rotulo, empresa: t(d.empresa, 50, P.destinatario.empresa) || P.destinatario.empresa, responsavel: t(d.responsavel, 50, P.destinatario.responsavel) },
@@ -272,7 +274,12 @@ function conferirDados(cfg: Config, d: any) {
     });
     if (!itens.length) throw new HttpErr(400, `Informe pelo menos um item (${cfg.itens.descricao})`);
   }
+  const rua = cfg.endereco ? texto(d.rua, 200, true, "Rua") : null;
+  const numero = cfg.endereco ? texto(d.numero, 30, true, "Número (ou s/n)") : null;
+  const complemento_endereco = cfg.endereco ? texto(d.complemento_endereco, 200, false, "Complemento / Bairro / Cidade") : null;
+  if (cfg.endereco && !obs) throw new HttpErr(400, "Preencha a discriminação da correspondência");
   const dados = {
+    rua, numero, complemento_endereco,
     assunto, remetente_responsavel: remResp, destinatario_responsavel: destResp, itens, observacoes: obs,
   };
   // Texto corrido para a lista e a busca do painel (coluna "descricao", obrigatória).

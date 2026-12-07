@@ -13,7 +13,7 @@
     const cfg = window.CSIModelo.normalizar(p.formulario);
     if (p.dados) {
       const d = p.dados;
-      return { cfg, assunto: d.assunto || ASSUNTO[p.tipo] || "", respRem: d.remetente_responsavel || "", respDest: d.destinatario_responsavel || "",
+      return { cfg, assunto: d.assunto || cfg.assunto.padrao || (p.formulario ? "" : ASSUNTO[p.tipo]) || "", respRem: d.remetente_responsavel || "", respDest: d.destinatario_responsavel || "",
         itens: Array.isArray(d.itens) ? d.itens : [], obs: d.observacoes || "" };
     }
     const itens = String(p.descricao || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((descricao) => ({ descricao }));
@@ -124,6 +124,9 @@
         quadro(cfg.remetente.rotulo, campo(cfg.remetente.empresa, p.remetente), cfg.remetente.responsavel ? campo(cfg.remetente.responsavel, v.respRem) : null),
         quadro(cfg.destinatario.rotulo, campo(cfg.destinatario.empresa, p.destinatario),
           cfg.destinatario.responsavel ? campo(cfg.destinatario.responsavel, v.respDest || nomes) : null)),
+      cfg.endereco ? quadro("Endereço de entrega",
+        el("div", { class: "fl-duas" }, campo("Rua", p.dados && p.dados.rua), campo("Nº", p.dados && p.dados.numero)),
+        campo("Complemento / Bairro / Cidade", p.dados && p.dados.complemento_endereco)) : null,
       cfg.itens.mostrar ? itens(v) : null,
       cfg.observacoes.mostrar ? observacoes(v) : null,
       cfg.declaracao ? el("p", { class: "fl-declaro" }, window.CSIModelo.pedacos(cfg.declaracao).map((x) => (x.b ? el("b", {}, x.t) : x.t))) : null,
