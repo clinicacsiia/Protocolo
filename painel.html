@@ -7,28 +7,35 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://syhcvonwthtqalpjcmtj.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
-  <title>Painel — CSI Protocolo</title>
+  <title>Histórico — CSI Protocolo</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <header class="topo">
     <div class="dentro">
-      <a class="marca" href="painel.html">
+      <a class="marca" href="./">
         <span class="logo">CSI</span>
-        <span class="nome">Protocolo<span class="sub">Painel · histórico</span></span>
+        <span class="nome">Protocolo<span class="sub">Histórico de protocolos</span></span>
       </a>
       <span class="espaco"></span>
       <span class="usuario" id="usuario"></span>
-      <a class="botao no-topo" href="./" id="novo" hidden>Novo protocolo</a>
       <button class="botao no-topo" id="sair" type="button" hidden>Sair</button>
     </div>
   </header>
+  <nav class="menu" aria-label="Menu principal">
+    <div class="dentro">
+      <a href="./" data-menu="inicio">Início</a>
+      <a href="novo.html" data-menu="novo">Novo protocolo</a>
+      <a href="meus.html" data-menu="meus">Meus protocolos</a>
+      <a href="painel.html" data-menu="historico" aria-current="page">Histórico</a>
+    </div>
+  </nav>
 
   <main>
     <!-- Entrar -->
     <section class="cartao login-cartao" id="tela-login" hidden>
-      <h1>Entrar no painel</h1>
-      <p class="ajuda">Use o mesmo usuário e senha dos Indicadores.</p>
+      <h1>Entrar no histórico</h1>
+      <p class="ajuda">O histórico de todos os protocolos é restrito à equipe. Use o mesmo usuário e senha dos Indicadores.</p>
       <form id="form-login" novalidate>
         <div class="campo">
           <label for="usuario-login">Usuário</label>
@@ -94,7 +101,7 @@
 
     <!-- Detalhe -->
     <div id="tela-detalhe" hidden>
-      <p class="nao-imprimir"><a href="#" id="voltar">← Voltar à lista</a></p>
+      <p class="nao-imprimir"><a href="#" id="voltar">← Voltar ao histórico</a></p>
       <p class="so-impressao"><strong>CSI — Comprovante de protocolo de correspondência</strong></p>
       <div id="detalhe"></div>
     </div>
@@ -102,6 +109,8 @@
 
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/meus-local.js"></script>
+  <script src="js/menu.js"></script>
   <script src="js/painel.js"></script>
 </body>
 </html>

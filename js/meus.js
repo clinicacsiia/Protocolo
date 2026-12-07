@@ -50,7 +50,7 @@
       ? abertos.map(cartao)
       : [el("div", { class: "vazio" },
           el("p", {}, "Nenhum protocolo aguardando assinatura."),
-          el("a", { class: "botao", href: "./" }, "Criar um protocolo"))]));
+          el("a", { class: "botao", href: "novo.html" }, "Criar um protocolo"))]));
     $("bloco-encerrados").hidden = !encerrados.length;
     $("encerrados").replaceChildren(...encerrados.map(cartao));
   }

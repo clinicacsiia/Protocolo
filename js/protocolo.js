@@ -123,6 +123,9 @@
         $("nome").focus();
       } }, "Adicionar outra assinatura"));
     }
+    bt.append(
+      el("a", { class: "botao sec", href: "meus.html" }, "Meus protocolos"),
+      el("a", { class: "botao sec", href: "./" }, "Início"));
     $("sucesso").scrollIntoView({ block: "start", behavior: "smooth" });
   }
 

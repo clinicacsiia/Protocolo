@@ -211,3 +211,34 @@ details > summary { cursor: pointer; padding: .2rem 0; }
 
 input[aria-invalid="true"] { border-color: var(--erro); }
 .erro.certo { color: var(--azul); font-weight: 600; }
+
+/* ---------- menu principal (em todas as telas) ---------- */
+.menu { background: var(--branco); border-bottom: 1px solid var(--borda); position: sticky; top: 0; z-index: 5; box-shadow: 0 1px 3px rgba(11, 78, 162, .06); }
+.menu .dentro { max-width: 880px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+.menu a {
+  display: flex; align-items: center; justify-content: center; gap: .35rem; text-align: center;
+  min-height: 52px; padding: .4rem .3rem; font-size: .88rem; font-weight: 700; line-height: 1.15;
+  color: var(--suave); text-decoration: none; border-bottom: 3px solid transparent;
+}
+.menu a:hover { background: var(--azul-fundo); color: var(--azul); }
+.menu a[aria-current="page"] { color: var(--azul); border-bottom-color: var(--azul); background: var(--azul-claro); }
+.menu .contador { min-width: 1.3rem; font-size: .75rem; padding: 0 .4rem; }
+@media (min-width: 640px) { .menu a { font-size: .95rem; } }
+@media print { .menu { display: none !important; } }
+
+/* ---------- início ---------- */
+.titulo-inicio { margin: .4rem 0 1rem; }
+.inicio-botoes { display: grid; gap: .8rem; }
+.inicio-botoes .grande {
+  display: block; text-decoration: none; color: var(--texto); background: var(--branco);
+  border: 1.5px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); padding: 1.1rem 1.2rem;
+}
+.inicio-botoes .grande strong { display: flex; align-items: center; gap: .5rem; font-size: 1.2rem; color: var(--azul-escuro); margin-bottom: .2rem; }
+.inicio-botoes .grande strong::after { content: "›"; margin-left: auto; font-size: 1.6rem; line-height: 1; color: var(--azul-medio); }
+.inicio-botoes .grande span { font-size: .92rem; color: var(--suave); }
+.inicio-botoes .grande:hover { border-color: var(--azul-medio); background: var(--azul-fundo); }
+.inicio-botoes .grande.principal { background: var(--azul); border-color: var(--azul); }
+.inicio-botoes .grande.principal strong, .inicio-botoes .grande.principal strong::after { color: var(--branco); }
+.inicio-botoes .grande.principal span { color: rgba(255, 255, 255, .88); }
+.inicio-botoes .grande.principal:hover { background: var(--azul-escuro); }
+@media (min-width: 720px) { .inicio-botoes { grid-template-columns: repeat(3, 1fr); } .inicio-botoes .grande { min-height: 150px; } }

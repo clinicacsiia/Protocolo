@@ -18,9 +18,16 @@
         <span class="nome">Protocolo<span class="sub">Meus protocolos</span></span>
       </a>
       <span class="espaco"></span>
-      <a class="botao no-topo" href="./">Novo protocolo</a>
     </div>
   </header>
+  <nav class="menu" aria-label="Menu principal">
+    <div class="dentro">
+      <a href="./" data-menu="inicio">Início</a>
+      <a href="novo.html" data-menu="novo">Novo protocolo</a>
+      <a href="meus.html" data-menu="meus" aria-current="page">Meus protocolos</a>
+      <a href="painel.html" data-menu="historico">Histórico</a>
+    </div>
+  </nav>
 
   <main>
     <div id="aviso" class="caixa-info" role="status" hidden></div>
@@ -53,6 +60,7 @@
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
   <script src="js/meus-local.js"></script>
+  <script src="js/menu.js"></script>
   <script src="js/meus.js"></script>
 </body>
 </html>
