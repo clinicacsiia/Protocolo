@@ -12,6 +12,17 @@ const BASE = "/Protocolo"; // o Pages de um repositório publica nesta subpasta
 const TIPOS = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png" };
 
 // ----- API simulada (mesmo contrato da Edge Function) -----
+global.window = {};
+require("../js/modelo.js"); // mesma normalização dos modelos usada no navegador e na API
+const { normalizar } = global.window.CSIModelo;
+// Modelos iniciais: lidos da própria migração, para ficarem iguais aos do banco.
+const sqlMigracao = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261207170000_protocolo_modelos_e_exclusao.sql"), "utf8");
+const modelos = [...sqlMigracao.matchAll(/\('([^']+)', '([^']+)', (\d+), \$j\$([\s\S]*?)\$j\$::jsonb\)/g)].map((m) => ({
+  id: crypto.randomUUID(), nome: m[1], descricao: m[2], ordem: Number(m[3]), ativo: true, config: normalizar(JSON.parse(m[4])), atualizado_em: new Date().toISOString() }));
+const usuarios = [
+  { id: crypto.randomUUID(), usuario: "teste", nome: "teste", ativo: true, admin: true, criado_em: new Date().toISOString() },
+  { id: crypto.randomUUID(), usuario: "ana", nome: "Ana (equipe)", ativo: true, admin: false, criado_em: new Date().toISOString() },
+];
 const protocolos = []; // {id, numero, token, ..., assinaturas:[]}
 let seq = 0;
 const eventos = [];
@@ -26,15 +37,38 @@ const ler = (req) => new Promise((ok) => { let t = ""; req.on("data", (d) => (t 
 async function api(req, res, rota, url) {
   const seg = rota.split("/").filter(Boolean);
   const m = req.method;
+  if (seg[0] === "modelos" && m === "GET") return enviar(res, 200, { itens: modelos.filter((x) => x.ativo).sort((a, b) => a.ordem - b.ordem).map(({ ativo, atualizado_em, ...r }) => r) });
   if (seg[0] === "protocolos") {
     if (seg.length === 1 && m === "POST") {
       const b = await ler(req);
       if (b.site) return enviar(res, 400, { erro: "Dados inválidos" });
       if (!["entrega", "recebimento"].includes(b.tipo)) return enviar(res, 400, { erro: "Escolha o tipo: entrega ou recebimento" });
-      for (const [k, n] of [["destinatario", "Destinatário"], ["remetente", "Remetente"], ["descricao", "Descrição"]])
-        if (!String(b[k] || "").trim()) return enviar(res, 400, { erro: "Preencha: " + n });
+      let extra = { modelo_nome: null, formulario: null, dados: null };
+      if (b.dados) {
+        const m = b.modelo_id ? modelos.find((x) => x.id === b.modelo_id && x.ativo) : null;
+        if (b.modelo_id && !m) return enviar(res, 400, { erro: "Modelo não encontrado ou desativado" });
+        const cfg = m ? m.config : normalizar({}), d = b.dados;
+        const lim = (v) => String(v || "").trim();
+        if (!lim(d.remetente)) return enviar(res, 400, { erro: "Preencha: " + cfg.remetente.empresa });
+        if (!lim(d.destinatario)) return enviar(res, 400, { erro: "Preencha: " + cfg.destinatario.empresa });
+        const itens = cfg.itens.mostrar ? (d.itens || []).filter((i) => lim(i.descricao) || lim(i.serie) || lim(i.complemento) || lim(i.qtd)).map((i) => {
+          if (!lim(i.descricao)) throw Object.assign(new Error("item sem descrição"), { http: 400 });
+          return Object.fromEntries(["descricao", "serie", "complemento", "qtd"].filter((k) => lim(i[k]) && (k === "descricao" || cfg.itens[k])).map((k) => [k, lim(i[k])]));
+        }) : [];
+        if (cfg.itens.mostrar && !itens.length) return enviar(res, 400, { erro: `Informe pelo menos um item (${cfg.itens.descricao})` });
+        b.remetente = lim(d.remetente); b.destinatario = lim(d.destinatario);
+        b.descricao = itens.map((i) => i.descricao).join("\n") || lim(d.assunto) || lim(d.observacoes) || "—";
+        b.assinaturas_previstas = b.assinaturas_previstas || cfg.assinaturas;
+        extra = { modelo_nome: m ? m.nome : null, formulario: cfg, dados: { assunto: cfg.assunto.mostrar ? lim(d.assunto) || null : null,
+          remetente_responsavel: cfg.remetente.responsavel ? lim(d.remetente_responsavel) || null : null,
+          destinatario_responsavel: cfg.destinatario.responsavel ? lim(d.destinatario_responsavel) || null : null,
+          itens, observacoes: cfg.observacoes.mostrar ? lim(d.observacoes) || null : null } };
+      } else {
+        for (const [k, n] of [["destinatario", "Destinatário"], ["remetente", "Remetente"], ["descricao", "Descrição"]])
+          if (!String(b[k] || "").trim()) return enviar(res, 400, { erro: "Preencha: " + n });
+      }
       const p = { id: crypto.randomUUID(), numero: `2026-${String(++seq).padStart(6, "0")}`, token: crypto.randomBytes(18).toString("hex"),
-        tipo: b.tipo, destinatario: b.destinatario, remetente: b.remetente, descricao: b.descricao, endereco: b.endereco || null,
+        tipo: b.tipo, destinatario: b.destinatario, remetente: b.remetente, descricao: b.descricao, endereco: b.endereco || null, ...extra,
         assinaturas_previstas: b.assinaturas_previstas || 1, situacao: "aberto", criado_em: new Date().toISOString(), concluido_em: null, assinaturas: [] };
       protocolos.unshift(p); eventos.push({ pid: p.id, tipo: "criado", criado_em: p.criado_em });
       return enviar(res, 201, { numero: p.numero, token: p.token });
@@ -70,7 +104,41 @@ async function api(req, res, rota, url) {
   }
   if (seg[0] === "painel") {
     if (req.headers.authorization !== "Bearer token-teste") return enviar(res, 401, { erro: "Sessão expirada. Entre novamente." });
-    if (seg[1] === "eu") return enviar(res, 200, { email: "teste@csi.local", nome: "teste@csi.local" });
+    if (seg[1] === "eu") return enviar(res, 200, { email: "teste@csi.local", nome: "teste@csi.local", admin: !req.headers["x-sem-admin"] });
+    if (seg[1] === "usuarios") {
+      if (seg.length === 2 && m === "GET") return enviar(res, 200, { itens: usuarios });
+      const b = await ler(req);
+      if (seg.length === 2 && m === "POST") {
+        const u = String(b.usuario || "").trim().toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._-]{1,39}$/.test(u)) return enviar(res, 400, { erro: "Usuário inválido" });
+        if (usuarios.some((x) => x.usuario === u)) return enviar(res, 409, { erro: "Esse usuário já está na lista do painel" });
+        if (String(b.senha || "").length < 8) return enviar(res, 400, { erro: "Defina uma senha provisória de 8 a 72 caracteres" });
+        usuarios.push({ id: crypto.randomUUID(), usuario: u, nome: b.nome || u, ativo: true, admin: b.admin === true, criado_em: new Date().toISOString() });
+        return enviar(res, 201, { ok: true });
+      }
+      const x = usuarios.find((o) => o.id === seg[2]);
+      if (!x) return enviar(res, 404, { erro: "Usuário não encontrado" });
+      if (x.usuario === "teste" && (b.ativo === false || b.admin === false)) return enviar(res, 400, { erro: "Você não pode desativar nem tirar o próprio acesso de administrador" });
+      for (const k of ["ativo", "admin"]) if (typeof b[k] === "boolean") x[k] = b[k];
+      if (b.nome) x.nome = b.nome;
+      return enviar(res, 200, { ok: true });
+    }
+    if (seg[1] === "modelos") {
+      if (seg.length === 2 && m === "GET") return enviar(res, 200, { itens: modelos.map((x) => ({ ...x, usos: protocolos.filter((p) => p.modelo_nome === x.nome).length })) });
+      const b = m === "POST" ? await ler(req) : {};
+      const grava = (x) => {
+        if (String(b.nome || "").trim().length < 2) return enviar(res, 400, { erro: "Preencha: Nome do modelo" });
+        if (modelos.some((o) => o !== x && o.nome.toLowerCase() === String(b.nome).trim().toLowerCase())) return enviar(res, 409, { erro: "Já existe um modelo com esse nome" });
+        Object.assign(x, { nome: String(b.nome).trim(), descricao: b.descricao || null, ativo: b.ativo !== false, ordem: Number.isInteger(b.ordem) ? b.ordem : 0, config: normalizar(b.config), atualizado_em: new Date().toISOString() });
+        if (!modelos.includes(x)) modelos.push(x);
+        return enviar(res, 200, { ok: true, id: x.id });
+      };
+      if (seg.length === 2 && m === "POST") return grava({ id: crypto.randomUUID() });
+      const x = modelos.find((o) => o.id === seg[2]);
+      if (!x) return enviar(res, 404, { erro: "Modelo não encontrado" });
+      if (seg.length === 3 && m === "POST") return grava(x);
+      if (seg[3] === "apagar") { modelos.splice(modelos.indexOf(x), 1); return enviar(res, 200, { ok: true }); }
+    }
     if (seg[1] === "protocolos" && seg.length === 2) {
       const q = (url.searchParams.get("q") || "").toLowerCase(), sit = url.searchParams.get("situacao");
       const itens = protocolos.filter((p) => (!sit || p.situacao === sit) && (!q || [p.numero, p.destinatario, p.remetente, p.descricao, ...p.assinaturas.map((a) => a.nome)].join(" ").toLowerCase().includes(q)))
@@ -81,6 +149,12 @@ async function api(req, res, rota, url) {
     if (!p) return enviar(res, 404, { erro: "Protocolo não encontrado" });
     if (seg.length === 3) return enviar(res, 200, { ...p, token: p.situacao === "aberto" ? p.token : undefined, criado_ip: "127.0.0.1",
       assinaturas: p.assinaturas.map((a) => ({ ...a, cpf: a.cpf_mascarado, integridade: true })), eventos: eventos.filter((e) => e.pid === p.id) });
+    if (seg[3] === "apagar") {
+      const b = await ler(req);
+      protocolos.splice(protocolos.indexOf(p), 1);
+      eventos.push({ pid: null, tipo: "exclusao", detalhe: { numero: p.numero, motivo: b.motivo || null }, criado_em: new Date().toISOString() });
+      return enviar(res, 200, { ok: true, numero: p.numero });
+    }
     if (seg[3] === "cancelar") { const b = await ler(req); p.situacao = "cancelado"; eventos.push({ pid: p.id, tipo: "cancelado", detalhe: { motivo: b.motivo }, criado_em: new Date().toISOString() }); return enviar(res, 200, { ok: true }); }
   }
   enviar(res, 404, { erro: "Rota não encontrada" });

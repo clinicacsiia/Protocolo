@@ -33,6 +33,30 @@
   const ROTULO_TIPO = { entrega: "A CSI entrega", recebimento: "A CSI recebe" };
   const ROTULO_SIT = { aberto: "Aguardando assinatura", assinado: "Assinado", cancelado: "Cancelado" };
 
+  // Campos preenchidos conforme o modelo (protocolos novos) ou descrição simples (protocolos antigos).
+  function linhasConteudo(p) {
+    const d = p.dados;
+    if (!d) return [
+      p.endereco ? el("div", { class: "largo" }, el("dt", {}, "Endereço"), el("dd", {}, p.endereco)) : null,
+      el("div", { class: "largo" }, el("dt", {}, "Descrição"), el("dd", {}, p.descricao))];
+    const cfg = window.CSIModelo.normalizar(p.formulario);
+    const ci = cfg.itens;
+    const lista = (d.itens || []).map((i) => el("li", {}, [i.descricao, ...["serie", "complemento", "qtd"].filter((k) => i[k]).map((k) => ` · ${ci[k]}: ${i[k]}`)].join("")));
+    return [
+      d.assunto ? el("div", { class: "largo" }, el("dt", {}, cfg.assunto.rotulo), el("dd", {}, d.assunto)) : null,
+      d.remetente_responsavel ? el("div", {}, el("dt", {}, cfg.remetente.responsavel), el("dd", {}, d.remetente_responsavel)) : null,
+      d.destinatario_responsavel ? el("div", {}, el("dt", {}, cfg.destinatario.responsavel), el("dd", {}, d.destinatario_responsavel)) : null,
+      lista.length ? el("div", { class: "largo" }, el("dt", {}, ci.titulo), el("dd", {}, el("ul", { class: "itens-resumo" }, lista))) : null,
+      d.observacoes ? el("div", { class: "largo" }, el("dt", {}, cfg.observacoes.rotulo), el("dd", { class: "quebra" }, d.observacoes)) : null];
+  }
+
+  function renderDeclaracao() {
+    const cfg = window.CSIModelo.normalizar(proto.formulario);
+    const c = $("declaracao");
+    c.hidden = !cfg.declaracao;
+    c.replaceChildren(...window.CSIModelo.pedacos(cfg.declaracao).map((x) => (x.b ? el("b", {}, x.t) : document.createTextNode(x.t))));
+  }
+
   function renderResumo() {
     const p = proto;
     const n = p.assinaturas.length, tot = p.assinaturas_previstas;
@@ -49,13 +73,14 @@
         el("div", {}, el("dt", {}, "Criado em"), el("dd", {}, dataHora(p.criado_em))),
         el("div", {}, el("dt", {}, "De (remetente)"), el("dd", {}, p.remetente)),
         el("div", {}, el("dt", {}, "Para (destinatário)"), el("dd", {}, p.destinatario)),
-        p.endereco ? el("div", { class: "largo" }, el("dt", {}, "Endereço"), el("dd", {}, p.endereco)) : null,
-        el("div", { class: "largo" }, el("dt", {}, "Descrição"), el("dd", {}, p.descricao)),
+        p.modelo_nome ? el("div", {}, el("dt", {}, "Modelo"), el("dd", {}, p.modelo_nome)) : null,
+        linhasConteudo(p),
         p.concluido_em ? el("div", {}, el("dt", {}, p.situacao === "cancelado" ? "Cancelado em" : "Concluído em"), el("dd", {}, dataHora(p.concluido_em))) : null),
       el("h3", {}, `Assinaturas: ${n} de ${tot}`),
       barra,
       n ? lista : el("p", { class: "ajuda" }, "Nenhuma assinatura ainda."));
     document.title = `Protocolo ${p.numero} — CSI Protocolo`;
+    renderDeclaracao();
     renderFolha();
   }
 

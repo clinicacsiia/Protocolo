@@ -51,6 +51,13 @@
       </form>
     </section>
 
+    <!-- Abas (Modelos só para o administrador) -->
+    <div class="abas nao-imprimir" id="abas" hidden>
+      <a href="#" id="aba-protocolos" aria-current="page">Protocolos</a>
+      <a href="#/modelos" id="aba-modelos" hidden>Modelos</a>
+      <a href="#/usuarios" id="aba-usuarios" hidden>Usuários</a>
+    </div>
+
     <!-- Lista -->
     <div id="tela-lista" hidden>
       <section class="cartao">
@@ -89,7 +96,7 @@
       <section class="cartao">
         <div id="lista-msg" class="vazio">Carregando…</div>
         <table class="tabela" id="tabela" hidden>
-          <thead><tr><th>Nº</th><th>Data</th><th>Tipo</th><th>De → Para</th><th>Assinaturas</th><th>Situação</th></tr></thead>
+          <thead><tr><th>Nº</th><th>Data</th><th>Modelo</th><th>Tipo</th><th>De → Para</th><th>Assinaturas</th><th>Situação</th><th class="acoes"></th></tr></thead>
           <tbody id="corpo"></tbody>
         </table>
         <div class="paginacao" id="paginacao" hidden>
@@ -97,6 +104,41 @@
           <span id="pag-info"></span>
           <button class="botao sec pequeno" id="prox" type="button">Próxima →</button>
         </div>
+      </section>
+    </div>
+
+    <!-- Modelos (administrador) -->
+    <div id="tela-modelos" hidden>
+      <section class="cartao" id="bloco-lista-modelos">
+        <div class="cabeca-lista">
+          <h1>Modelos de protocolo</h1>
+          <button class="botao pequeno" id="novo-modelo" type="button">+ Novo modelo</button>
+        </div>
+        <p class="ajuda">Cada modelo define quais campos aparecem ao criar o protocolo e como a folha sai impressa (Correspondência, Material, Aviso…). Protocolos já criados não mudam quando o modelo é editado.</p>
+        <div id="lista-modelos"></div>
+      </section>
+      <section id="editor-modelo" hidden></section>
+    </div>
+
+    <!-- Usuários do painel (administrador) -->
+    <div id="tela-usuarios" hidden>
+      <section class="cartao">
+        <h1>Usuários do Histórico</h1>
+        <p class="ajuda">Quem pode entrar no Histórico. O login é o mesmo dos Indicadores: se o usuário já existe lá, deixe a senha em branco e só libere o acesso.</p>
+        <div id="lista-usuarios"></div>
+      </section>
+      <section class="cartao">
+        <h2>Cadastrar usuário</h2>
+        <form id="form-usuario" novalidate autocomplete="off">
+          <div class="linha duas">
+            <div class="campo"><label for="u-usuario">Usuário (sem @)</label><input type="text" id="u-usuario" maxlength="40" autocapitalize="none" spellcheck="false" required></div>
+            <div class="campo"><label for="u-nome">Nome <span class="opc">(opcional)</span></label><input type="text" id="u-nome" maxlength="120"></div>
+          </div>
+          <div class="campo"><label for="u-senha">Senha provisória <span class="opc">(só para usuário novo; mínimo 8 caracteres)</span></label><input type="text" id="u-senha" maxlength="72" autocomplete="off"></div>
+          <div class="marcar"><input type="checkbox" id="u-admin"><label for="u-admin">Administrador (monta modelos, apaga protocolos e cadastra usuários)</label></div>
+          <div id="erro-usuario" class="caixa-erro" role="alert" hidden></div>
+          <button class="botao" id="u-salvar" type="submit">Cadastrar usuário</button>
+        </form>
       </section>
     </div>
 
@@ -112,6 +154,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/modelo.js"></script>
   <script src="js/folha.js"></script>
   <script src="js/meus-local.js"></script>
   <script src="js/menu.js"></script>

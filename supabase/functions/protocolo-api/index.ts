@@ -112,6 +112,57 @@ function texto(v: unknown, max: number, obrigatorio: boolean, campo: string): st
   return s;
 }
 
+// Texto com várias linhas (observações): mantém as quebras de linha.
+function textoLongo(v: unknown, max: number, campo: string): string | null {
+  const s = typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim() : "";
+  if (!s) return null;
+  if (s.length > max) throw new HttpErr(400, `${campo} muito longo (máximo ${max} caracteres)`);
+  return s;
+}
+
+// ---------- modelos ----------
+// Mesma normalização de js/modelo.js: só guarda chaves conhecidas, com tamanho limitado.
+const PADRAO = {
+  titulo: "Protocolo",
+  assunto: { mostrar: true, rotulo: "Assunto", padrao: "" },
+  remetente: { rotulo: "Remetente", empresa: "Empresa / Setor", responsavel: "Responsável" },
+  destinatario: { rotulo: "Destinatário", empresa: "Empresa / Unidade", responsavel: "Responsável pelo recebimento" },
+  itens: { mostrar: true, titulo: "Itens", linhas: 5, descricao: "Descrição", serie: "Nº de Série / Identificação", complemento: "Complemento", qtd: "Qtd." },
+  observacoes: { mostrar: true, rotulo: "Observações" },
+  declaracao: "Declaro que recebi os itens acima discriminados, em **perfeitas condições de uso e conservação**.",
+  entregue: { mostrar: true, rotulo: "Entregue por" },
+  recebido: { rotulo: "Recebido por" },
+  assinaturas: 1,
+};
+type Config = typeof PADRAO;
+
+function normalizarConfig(c: any): Config {
+  const o = (v: any) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const t = (v: unknown, max: number, padrao: string) =>
+    typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max) : padrao;
+  const b = (v: unknown, padrao: boolean) => (typeof v === "boolean" ? v : padrao);
+  const P = PADRAO;
+  c = o(c);
+  const a = o(c.assunto), r = o(c.remetente), d = o(c.destinatario), i = o(c.itens), ob = o(c.observacoes), e = o(c.entregue), rc = o(c.recebido);
+  return {
+    titulo: t(c.titulo, 60, P.titulo) || P.titulo,
+    assunto: { mostrar: b(a.mostrar, true), rotulo: t(a.rotulo, 40, P.assunto.rotulo) || P.assunto.rotulo, padrao: t(a.padrao, 200, "") },
+    remetente: { rotulo: t(r.rotulo, 40, P.remetente.rotulo) || P.remetente.rotulo, empresa: t(r.empresa, 50, P.remetente.empresa) || P.remetente.empresa, responsavel: t(r.responsavel, 50, P.remetente.responsavel) },
+    destinatario: { rotulo: t(d.rotulo, 40, P.destinatario.rotulo) || P.destinatario.rotulo, empresa: t(d.empresa, 50, P.destinatario.empresa) || P.destinatario.empresa, responsavel: t(d.responsavel, 50, P.destinatario.responsavel) },
+    itens: {
+      mostrar: b(i.mostrar, true), titulo: t(i.titulo, 40, P.itens.titulo) || P.itens.titulo,
+      linhas: Number.isInteger(i.linhas) ? Math.min(20, Math.max(1, i.linhas)) : P.itens.linhas,
+      descricao: t(i.descricao, 40, P.itens.descricao) || P.itens.descricao,
+      serie: t(i.serie, 40, P.itens.serie), complemento: t(i.complemento, 40, P.itens.complemento), qtd: t(i.qtd, 20, P.itens.qtd),
+    },
+    observacoes: { mostrar: b(ob.mostrar, true), rotulo: t(ob.rotulo, 40, P.observacoes.rotulo) || P.observacoes.rotulo },
+    declaracao: t(c.declaracao, 1500, P.declaracao),
+    entregue: { mostrar: b(e.mostrar, true), rotulo: t(e.rotulo, 40, P.entregue.rotulo) || P.entregue.rotulo },
+    recebido: { rotulo: t(rc.rotulo, 40, P.recebido.rotulo) || P.recebido.rotulo },
+    assinaturas: Number.isInteger(c.assinaturas) ? Math.min(20, Math.max(1, c.assinaturas)) : P.assinaturas,
+  };
+}
+
 const TOKEN_RE = /^[0-9a-f]{36}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -188,6 +239,47 @@ async function hashRegistro(r: {
 }
 
 // ---------- rotas públicas ----------
+// Modelos ativos (o formulário "Novo protocolo" monta os campos a partir deles).
+async function modelosPublicos(req: Request) {
+  await limitar(`modelos:${ipDe(req)}`, 120, "1 minute");
+  const rows = await sql`select id, nome, descricao, config from protocolo.modelo where ativo order by ordem, nome`;
+  return json({ itens: rows.map((m) => ({ id: m.id, nome: m.nome, descricao: m.descricao, config: normalizarConfig(m.config) })) });
+}
+
+// Valida os campos preenchidos conforme o modelo e devolve o que vai para o banco.
+function conferirDados(cfg: Config, d: any) {
+  d = d && typeof d === "object" && !Array.isArray(d) ? d : {};
+  const remetente = texto(d.remetente, 200, true, cfg.remetente.empresa)!;
+  const destinatario = texto(d.destinatario, 200, true, cfg.destinatario.empresa)!;
+  const assunto = cfg.assunto.mostrar ? texto(d.assunto, 200, false, cfg.assunto.rotulo) : null;
+  const remResp = cfg.remetente.responsavel ? texto(d.remetente_responsavel, 200, false, cfg.remetente.responsavel) : null;
+  const destResp = cfg.destinatario.responsavel ? texto(d.destinatario_responsavel, 200, false, cfg.destinatario.responsavel) : null;
+  const obs = cfg.observacoes.mostrar ? textoLongo(d.observacoes, 1000, cfg.observacoes.rotulo) : null;
+  const itens: Record<string, string>[] = [];
+  if (cfg.itens.mostrar) {
+    const lista = Array.isArray(d.itens) ? d.itens.slice(0, 30) : [];
+    lista.forEach((x: any, n: number) => {
+      x = x && typeof x === "object" ? x : {};
+      const it = {
+        descricao: texto(x.descricao, 300, false, cfg.itens.descricao),
+        serie: cfg.itens.serie ? texto(x.serie, 100, false, cfg.itens.serie) : null,
+        complemento: cfg.itens.complemento ? texto(x.complemento, 200, false, cfg.itens.complemento) : null,
+        qtd: cfg.itens.qtd ? texto(x.qtd, 20, false, cfg.itens.qtd) : null,
+      };
+      if (!it.descricao && !it.serie && !it.complemento && !it.qtd) return;
+      if (!it.descricao) throw new HttpErr(400, `Preencha: ${cfg.itens.descricao} do item ${n + 1}`);
+      itens.push(Object.fromEntries(Object.entries(it).filter(([, v]) => v)) as Record<string, string>);
+    });
+    if (!itens.length) throw new HttpErr(400, `Informe pelo menos um item (${cfg.itens.descricao})`);
+  }
+  const dados = {
+    assunto, remetente_responsavel: remResp, destinatario_responsavel: destResp, itens, observacoes: obs,
+  };
+  // Texto corrido para a lista e a busca do painel (coluna "descricao", obrigatória).
+  const descricao = (itens.map((i) => i.descricao).join("\n") || assunto || obs || "—").slice(0, 1000);
+  return { remetente, destinatario, descricao, dados };
+}
+
 async function criarProtocolo(req: Request) {
   const ip = ipDe(req);
   await limitar(`criar:${ip}`, 20, "1 hour");
@@ -195,18 +287,41 @@ async function criarProtocolo(req: Request) {
   if (b.site) throw new HttpErr(400, "Dados inválidos"); // isca para robôs
   const tipo = b.tipo === "recebimento" ? "recebimento" : b.tipo === "entrega" ? "entrega" : null;
   if (!tipo) throw new HttpErr(400, "Escolha o tipo: entrega ou recebimento");
-  const destinatario = texto(b.destinatario, 200, true, "Destinatário")!;
-  const remetente = texto(b.remetente, 200, true, "Remetente")!;
-  const descricao = texto(b.descricao, 1000, true, "Descrição")!;
-  const endereco = texto(b.endereco, 300, false, "Endereço");
-  const previstas = b.assinaturas_previstas === undefined ? 1 : Number(b.assinaturas_previstas);
-  if (!Number.isInteger(previstas) || previstas < 1 || previstas > 20) throw new HttpErr(400, "Assinaturas previstas: de 1 a 20");
   const disp = dispositivo(req, b.dispositivo);
+
+  let remetente: string, destinatario: string, descricao: string, endereco: string | null = null;
+  let modelo: { id: string | null; nome: string | null; cfg: Config | null; dados: unknown } = { id: null, nome: null, cfg: null, dados: null };
+  let previstas: number;
+
+  if (b.dados !== undefined) {
+    // Formulário novo: campos do modelo escolhido.
+    let cfg = normalizarConfig({});
+    let nome: string | null = null, id: string | null = null;
+    if (b.modelo_id !== undefined && b.modelo_id !== null && b.modelo_id !== "") {
+      if (typeof b.modelo_id !== "string" || !UUID_RE.test(b.modelo_id)) throw new HttpErr(400, "Modelo inválido");
+      const [m] = await sql`select id, nome, config from protocolo.modelo where id = ${b.modelo_id} and ativo`;
+      if (!m) throw new HttpErr(400, "Modelo não encontrado ou desativado");
+      cfg = normalizarConfig(m.config); nome = m.nome; id = m.id;
+    }
+    const c = conferirDados(cfg, b.dados);
+    remetente = c.remetente; destinatario = c.destinatario; descricao = c.descricao;
+    modelo = { id, nome, cfg, dados: c.dados };
+    previstas = b.assinaturas_previstas === undefined ? cfg.assinaturas : Number(b.assinaturas_previstas);
+  } else {
+    // Formato antigo (remetente, destinatário, descrição, endereço), mantido para telas ainda não atualizadas.
+    destinatario = texto(b.destinatario, 200, true, "Destinatário")!;
+    remetente = texto(b.remetente, 200, true, "Remetente")!;
+    descricao = texto(b.descricao, 1000, true, "Descrição")!;
+    endereco = texto(b.endereco, 300, false, "Endereço");
+    previstas = b.assinaturas_previstas === undefined ? 1 : Number(b.assinaturas_previstas);
+  }
+  if (!Number.isInteger(previstas) || previstas < 1 || previstas > 20) throw new HttpErr(400, "Assinaturas previstas: de 1 a 20");
 
   const r = await sql.begin(async (tx) => {
     const [p] = await tx`
-      insert into protocolo.protocolo (tipo, destinatario, endereco, remetente, descricao, assinaturas_previstas, criado_ip, criado_dispositivo)
-      values (${tipo}, ${destinatario}, ${endereco}, ${remetente}, ${descricao}, ${previstas}, ${ip}, ${tx.json(disp)})
+      insert into protocolo.protocolo (tipo, destinatario, endereco, remetente, descricao, assinaturas_previstas, criado_ip, criado_dispositivo, modelo_id, modelo_nome, formulario, dados)
+      values (${tipo}, ${destinatario}, ${endereco}, ${remetente}, ${descricao}, ${previstas}, ${ip}, ${tx.json(disp)},
+              ${modelo.id}, ${modelo.nome}, ${modelo.cfg ? tx.json(modelo.cfg) : null}, ${modelo.dados ? tx.json(modelo.dados as never) : null})
       returning id, numero, token`;
     await tx`insert into protocolo.evento (protocolo_id, tipo, ip) values (${p.id}, 'criado', ${ip})`;
     return p;
@@ -217,7 +332,8 @@ async function criarProtocolo(req: Request) {
 async function verProtocolo(req: Request, token: string) {
   await limitar(`ver:${ipDe(req)}`, 120, "1 minute");
   const [p] = await sql`
-    select id, numero, tipo, destinatario, endereco, remetente, descricao, situacao, assinaturas_previstas, criado_em, concluido_em
+    select id, numero, tipo, destinatario, endereco, remetente, descricao, situacao, assinaturas_previstas, criado_em, concluido_em,
+           modelo_nome, formulario, dados
     from protocolo.protocolo where token = ${token}`;
   if (!p) throw new HttpErr(404, "Protocolo não encontrado");
   const ass = await sql`select nome, assinado_em from protocolo.assinatura where protocolo_id = ${p.id} order by assinado_em`;
@@ -291,9 +407,9 @@ async function usuarioPainel(req: Request) {
   const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: `Bearer ${m[1]}`, apikey: ANON_KEY } });
   if (!r.ok) throw new HttpErr(401, "Sessão expirada. Entre novamente.");
   const u = await r.json();
-  const [pu] = await sql`select nome from protocolo.painel_usuario where user_id = ${u.id} and ativo`;
+  const [pu] = await sql`select nome, admin from protocolo.painel_usuario where user_id = ${u.id} and ativo`;
   if (!pu) throw new HttpErr(403, "Seu usuário não tem acesso ao painel do Protocolo");
-  return { id: u.id as string, email: u.email as string, nome: (pu.nome ?? u.email) as string };
+  return { id: u.id as string, email: u.email as string, nome: (pu.nome ?? u.email) as string, admin: pu.admin === true };
 }
 
 async function listarPainel(url: URL) {
@@ -309,7 +425,7 @@ async function listarPainel(url: URL) {
 
   const rows = await sql`
     select p.id, p.numero, p.tipo, p.destinatario, p.remetente, p.descricao, p.situacao, p.assinaturas_previstas,
-           p.criado_em, p.concluido_em,
+           p.criado_em, p.concluido_em, p.modelo_nome,
            (select count(*) from protocolo.assinatura a where a.protocolo_id = p.id)::int as assinaturas,
            count(*) over()::int as total
     from protocolo.protocolo p
@@ -319,6 +435,7 @@ async function listarPainel(url: URL) {
       and (${ate}::text is null or p.criado_em < ((${ate}::date + 1))::timestamp at time zone 'America/Bahia')
       and (${q}::text is null
            or p.numero ilike ${like}::text or p.destinatario ilike ${like}::text or p.remetente ilike ${like}::text or p.descricao ilike ${like}::text
+           or p.modelo_nome ilike ${like}::text or p.dados::text ilike ${like}::text
            or exists (select 1 from protocolo.assinatura a where a.protocolo_id = p.id
                       and (a.nome ilike ${like}::text or (${cpfh}::text is not null and a.cpf_hash = ${cpfh}::text))))
     order by p.criado_em desc
@@ -363,6 +480,128 @@ async function cancelar(req: Request, id: string, user: { id: string; email: str
   return json({ ok: true, numero: r.numero });
 }
 
+// Só administrador monta modelos e apaga protocolos.
+function exigirAdmin(user: { admin: boolean }) {
+  if (!user.admin) throw new HttpErr(403, "Só o administrador pode fazer isso");
+}
+
+async function modelosPainel() {
+  const rows = await sql`
+    select m.id, m.nome, m.descricao, m.config, m.ativo, m.ordem, m.atualizado_em,
+           (select count(*) from protocolo.protocolo p where p.modelo_id = m.id)::int as usos
+    from protocolo.modelo m order by m.ordem, m.nome`;
+  return json({ itens: rows.map((m) => ({ ...m, config: normalizarConfig(m.config) })) });
+}
+
+async function salvarModelo(req: Request, id: string | null, user: { email: string }) {
+  const b = await corpo(req);
+  const nome = texto(b.nome, 80, true, "Nome do modelo")!;
+  if (nome.length < 2) throw new HttpErr(400, "Nome do modelo muito curto");
+  const descricao = texto(b.descricao, 300, false, "Descrição");
+  const ativo = b.ativo !== false;
+  const ordem = Number.isInteger(b.ordem) ? Math.min(999, Math.max(0, b.ordem)) : 0;
+  const cfg = normalizarConfig(b.config);
+  try {
+    if (id) {
+      const rows = await sql`
+        update protocolo.modelo set nome = ${nome}, descricao = ${descricao}, config = ${sql.json(cfg)}, ativo = ${ativo}, ordem = ${ordem}, atualizado_em = now()
+        where id = ${id} returning id`;
+      if (!rows.length) throw new HttpErr(404, "Modelo não encontrado");
+      return json({ ok: true, id });
+    }
+    const [{ n }] = await sql`select count(*)::int as n from protocolo.modelo`;
+    if (n >= 50) throw new HttpErr(400, "Limite de 50 modelos atingido");
+    const [m] = await sql`
+      insert into protocolo.modelo (nome, descricao, config, ativo, ordem, criado_por)
+      values (${nome}, ${descricao}, ${sql.json(cfg)}, ${ativo}, ${ordem}, ${user.email}) returning id`;
+    return json({ ok: true, id: m.id }, 201);
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw new HttpErr(409, "Já existe um modelo com esse nome");
+    throw e;
+  }
+}
+
+async function apagarModelo(id: string) {
+  const rows = await sql`delete from protocolo.modelo where id = ${id} returning id`;
+  if (!rows.length) throw new HttpErr(404, "Modelo não encontrado");
+  return json({ ok: true });
+}
+
+// Apaga o protocolo com suas assinaturas e eventos (a função do banco deixa o rastro em protocolo.exclusao).
+async function apagarProtocolo(req: Request, id: string, user: { email: string }) {
+  const b = await corpo(req);
+  const motivo = texto(b.motivo, 300, false, "Motivo");
+  const [r] = await sql`select protocolo.apagar_protocolo(${id}::uuid, ${user.email}, ${motivo}) as numero`;
+  if (!r.numero) throw new HttpErr(404, "Protocolo não encontrado");
+  return json({ ok: true, numero: r.numero });
+}
+
+// ---------- usuários do painel (administrador) ----------
+const DOMINIO = "csi.local"; // mesmo padrão dos Indicadores: "ana" entra como ana@csi.local
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+async function authAdmin(metodo: string, caminho: string, corpoJson?: unknown) {
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/${caminho}`, {
+    method: metodo,
+    headers: { "Content-Type": "application/json", apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+    body: corpoJson === undefined ? undefined : JSON.stringify(corpoJson),
+  });
+  const d = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, d };
+}
+
+async function usuariosPainel() {
+  const rows = await sql`
+    select p.user_id as id, split_part(u.email, '@', 1) as usuario, p.nome, p.ativo, p.admin, p.criado_em
+    from protocolo.painel_usuario p join auth.users u on u.id = p.user_id
+    order by p.ativo desc, p.nome nulls last, u.email`;
+  return json({ itens: rows });
+}
+
+// Cria o login (se ainda não existir) e libera o acesso ao painel. Login que já existe nos Indicadores só ganha o acesso.
+async function adicionarUsuario(req: Request, admin: { email: string }) {
+  const b = await corpo(req);
+  const usuario = String(b.usuario ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{1,39}$/.test(usuario)) throw new HttpErr(400, "Usuário: de 2 a 40 letras minúsculas, números, ponto, hífen ou sublinhado (sem espaços e sem @)");
+  const email = `${usuario}@${DOMINIO}`;
+  const nome = texto(b.nome, 120, false, "Nome") ?? usuario;
+  const ehAdmin = b.admin === true;
+  const senha = typeof b.senha === "string" ? b.senha : "";
+  let [u] = await sql`select id from auth.users where lower(email) = ${email}`;
+  if (!u) {
+    if (senha.length < 8 || senha.length > 72) throw new HttpErr(400, "Defina uma senha provisória de 8 a 72 caracteres");
+    const c = await authAdmin("POST", "users", { email, password: senha, email_confirm: true });
+    if (!c.ok) throw new HttpErr(400, c.d?.msg || c.d?.message || "Não foi possível criar o login");
+    u = { id: c.d.id };
+  } else if (senha) {
+    throw new HttpErr(409, "Esse login já existe: deixe a senha em branco para só liberar o acesso (a senha dele não muda aqui)");
+  }
+  const [ja] = await sql`select 1 as x from protocolo.painel_usuario where user_id = ${u.id}`;
+  if (ja) throw new HttpErr(409, "Esse usuário já está na lista do painel");
+  await sql`insert into protocolo.painel_usuario (user_id, nome, ativo, admin) values (${u.id}, ${nome}, true, ${ehAdmin})`;
+  await sql`insert into protocolo.evento (protocolo_id, tipo, detalhe) values (null, 'usuario_liberado', ${sql.json({ usuario: email, por: admin.email, admin: ehAdmin })})`;
+  return json({ ok: true, id: u.id }, 201);
+}
+
+async function alterarUsuario(req: Request, id: string, eu: { id: string; email: string }) {
+  const b = await corpo(req);
+  const [alvo] = await sql`select p.user_id, p.ativo, p.admin, u.email from protocolo.painel_usuario p join auth.users u on u.id = p.user_id where p.user_id = ${id}`;
+  if (!alvo) throw new HttpErr(404, "Usuário não encontrado");
+  const ativo = typeof b.ativo === "boolean" ? b.ativo : alvo.ativo;
+  const ehAdmin = typeof b.admin === "boolean" ? b.admin : alvo.admin;
+  const nome = b.nome === undefined ? undefined : texto(b.nome, 120, true, "Nome")!;
+  if (id === eu.id && (!ativo || !ehAdmin)) throw new HttpErr(400, "Você não pode desativar nem tirar o próprio acesso de administrador");
+  if (b.senha !== undefined) {
+    if (typeof b.senha !== "string" || b.senha.length < 8 || b.senha.length > 72) throw new HttpErr(400, "A senha deve ter de 8 a 72 caracteres");
+    const c = await authAdmin("PUT", `users/${id}`, { password: b.senha });
+    if (!c.ok) throw new HttpErr(400, c.d?.msg || c.d?.message || "Não foi possível trocar a senha");
+  }
+  await sql`update protocolo.painel_usuario set ativo = ${ativo}, admin = ${ehAdmin}, nome = coalesce(${nome ?? null}, nome) where user_id = ${id}`;
+  // Sempre sobra um administrador ativo: quem chama é admin ativo e não pode mexer no próprio acesso.
+  await sql`insert into protocolo.evento (protocolo_id, tipo, detalhe) values (null, 'usuario_alterado', ${sql.json({ usuario: alvo.email, por: eu.email, ativo, admin: ehAdmin, senha_trocada: b.senha !== undefined })})`;
+  return json({ ok: true });
+}
+
 // ---------- roteador ----------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -374,6 +613,8 @@ Deno.serve(async (req) => {
 
     if (path === "/" && m === "GET") return json({ servico: "csi-protocolo", ok: true });
 
+    if (seg.length === 1 && seg[0] === "modelos" && m === "GET") return await modelosPublicos(req);
+
     if (seg[0] === "protocolos") {
       if (seg.length === 1 && m === "POST") return await criarProtocolo(req);
       if (seg.length === 2 && seg[1] === "situacao" && m === "POST") return await situacaoLote(req);
@@ -384,12 +625,27 @@ Deno.serve(async (req) => {
 
     if (seg[0] === "painel") {
       const user = await usuarioPainel(req);
-      if (seg.length === 2 && seg[1] === "eu" && m === "GET") return json({ email: user.email, nome: user.nome });
+      if (seg.length === 2 && seg[1] === "eu" && m === "GET") return json({ email: user.email, nome: user.nome, admin: user.admin });
       if (seg.length === 2 && seg[1] === "protocolos" && m === "GET") return await listarPainel(url);
       if (seg[1] === "protocolos" && seg.length >= 3) {
         if (!UUID_RE.test(seg[2])) throw new HttpErr(404, "Protocolo não encontrado");
         if (seg.length === 3 && m === "GET") return await detalhePainel(seg[2], user);
         if (seg.length === 4 && seg[3] === "cancelar" && m === "POST") return await cancelar(req, seg[2], user);
+        if (seg.length === 4 && seg[3] === "apagar" && m === "POST") { exigirAdmin(user); return await apagarProtocolo(req, seg[2], user); }
+      }
+      if (seg[1] === "usuarios") {
+        exigirAdmin(user);
+        if (seg.length === 2 && m === "GET") return await usuariosPainel();
+        if (seg.length === 2 && m === "POST") return await adicionarUsuario(req, user);
+        if (seg.length === 3 && UUID_RE.test(seg[2]) && m === "POST") return await alterarUsuario(req, seg[2], user);
+      }
+      if (seg[1] === "modelos") {
+        if (seg.length === 2 && m === "GET") return await modelosPainel();
+        exigirAdmin(user);
+        if (seg.length === 2 && m === "POST") return await salvarModelo(req, null, user);
+        if (seg.length >= 3 && !UUID_RE.test(seg[2])) throw new HttpErr(404, "Modelo não encontrado");
+        if (seg.length === 3 && m === "POST") return await salvarModelo(req, seg[2], user);
+        if (seg.length === 4 && seg[3] === "apagar" && m === "POST") return await apagarModelo(seg[2]);
       }
     }
     throw new HttpErr(404, "Rota não encontrada");

@@ -4,9 +4,21 @@
 (function () {
   const { el, soData, dataHora, fmtTelefone } = window.CSIUtil;
 
+  const POR_FOLHA = 8; // assinaturas por folha de continuação
   const ASSUNTO = { entrega: "Entrega de correspondência", recebimento: "Recebimento de correspondência" };
-  const MIN_ITENS = 5;
-const POR_FOLHA = 8; // assinaturas por folha de continuação
+
+  // O que vai na folha. Protocolos novos trazem o modelo usado (`formulario`) e os campos preenchidos (`dados`);
+  // os antigos só têm remetente, destinatário, endereço e uma descrição em texto.
+  function visao(p) {
+    const cfg = window.CSIModelo.normalizar(p.formulario);
+    if (p.dados) {
+      const d = p.dados;
+      return { cfg, assunto: d.assunto || "", respRem: d.remetente_responsavel || "", respDest: d.destinatario_responsavel || "",
+        itens: Array.isArray(d.itens) ? d.itens : [], obs: d.observacoes || "" };
+    }
+    const itens = String(p.descricao || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((descricao) => ({ descricao }));
+    return { cfg, assunto: ASSUNTO[p.tipo] || "", respRem: "", respDest: "", itens, obs: p.endereco ? "Endereço: " + p.endereco : "" };
+  }
 
   // Campo com o rótulo em cima e a linha embaixo (quadros Remetente / Destinatário).
   function campo(rotulo, valor) {
@@ -14,33 +26,35 @@ const POR_FOLHA = 8; // assinaturas por folha de continuação
   }
 
   function quadro(titulo, ...campos) {
-    return el("section", { class: "fl-quadro" }, el("h2", { class: "fl-faixa" }, titulo), el("div", { class: "fl-quadro-corpo" }, campos));
+    return el("section", { class: "fl-quadro" }, el("h2", { class: "fl-faixa" }, titulo), el("div", { class: "fl-quadro-corpo" }, campos.filter(Boolean)));
   }
 
-  function itens(p) {
-    const linhas = String(p.descricao || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const n = Math.max(MIN_ITENS, linhas.length);
+  function itens(v) {
+    const ci = v.cfg.itens;
+    const cols = [["serie", "fl-c-serie"], ["complemento", "fl-c-compl"], ["qtd", "fl-c-qtd"]].filter(([k]) => ci[k]);
+    const n = Math.max(ci.linhas, v.itens.length);
     const corpo = [];
     for (let i = 0; i < n; i++) {
+      const it = v.itens[i] || {};
       corpo.push(el("tr", {},
         el("td", { class: "fl-n" }, String(i + 1).padStart(2, "0")),
-        el("td", { class: "fl-desc" }, linhas[i] || ""), el("td"), el("td"), el("td")));
+        el("td", { class: "fl-desc" }, it.descricao || ""),
+        cols.map(([k]) => el("td", {}, it[k] || ""))));
     }
     return el("section", { class: "fl-itens" },
-      el("h2", { class: "fl-faixa" }, "Itens"),
+      el("h2", { class: "fl-faixa" }, ci.titulo),
       el("table", {},
         el("thead", {}, el("tr", {},
-          el("th", { class: "fl-c-item" }, "Item"), el("th", { class: "fl-c-desc" }, "Descrição"),
-          el("th", { class: "fl-c-serie" }, "Nº de Série / Identificação"), el("th", { class: "fl-c-compl" }, "Complemento"),
-          el("th", { class: "fl-c-qtd" }, "Qtd."))),
+          el("th", { class: "fl-c-item" }, "Item"), el("th", { class: "fl-c-desc" }, ci.descricao),
+          cols.map(([k, cl]) => el("th", { class: cl }, ci[k])))),
         el("tbody", {}, corpo)));
   }
 
-  function observacoes(p) {
+  function observacoes(v) {
     return el("section", { class: "fl-obs" },
-      el("h2", { class: "fl-faixa escura" }, "Observações"),
+      el("h2", { class: "fl-faixa escura" }, v.cfg.observacoes.rotulo),
       el("div", { class: "fl-obs-corpo" },
-        el("div", { class: "fl-linha-obs" }, p.endereco ? "Endereço: " + p.endereco : ""),
+        el("div", { class: "fl-linha-obs" }, v.obs),
         el("div", { class: "fl-linha-obs" })));
   }
 
@@ -77,33 +91,36 @@ const POR_FOLHA = 8; // assinaturas por folha de continuação
   }
 
   function pagina(p, assinaturas) {
+    const v = visao(p), cfg = v.cfg;
     const ass = assinaturas || [];
     const lugares = p.situacao === "cancelado" ? ass.length : Math.max(p.assinaturas_previstas || 1, ass.length, 1);
     const recebidos = [];
-    for (let i = 0; i < Math.max(lugares, 1); i++) recebidos.push(blocoAssinatura("Recebido por", ass[i]));
+    for (let i = 0; i < Math.max(lugares, 1); i++) recebidos.push(blocoAssinatura(cfg.recebido.rotulo, ass[i]));
     const nomes = ass.map((a) => a.nome).join("; ");
-    // A folha principal leva "Entregue por" e a primeira assinatura; as demais seguem em folhas de continuação.
-    const [primeiro, ...demais] = recebidos;
+    // A folha principal leva o primeiro bloco de assinatura (ao lado de "Entregue por", se houver); o resto segue em folhas de continuação.
+    const naPrimeira = cfg.entregue.mostrar ? 1 : 2;
+    const primeiros = recebidos.slice(0, naPrimeira), demais = recebidos.slice(naPrimeira);
 
     const folhas = [el("section", { class: "fl-pagina" },
       cabecalho(),
-      el("h1", { class: "fl-titulo" }, "Protocolo"),
+      el("h1", { class: "fl-titulo" }, cfg.titulo),
       p.situacao === "cancelado" ? el("div", { class: "fl-cancelado" }, "Protocolo cancelado") : null,
       el("div", { class: "fl-assunto" },
-        el("span", { class: "fl-rot" }, "Assunto:"), el("span", { class: "fl-linha fl-cresce" }, ASSUNTO[p.tipo] || ""),
+        cfg.assunto.mostrar ? [el("span", { class: "fl-rot" }, cfg.assunto.rotulo + ":"), el("span", { class: "fl-linha fl-cresce" }, v.assunto)] : el("span", { class: "fl-cresce" }),
         el("span", { class: "fl-rot" }, "Nº:"), el("span", { class: "fl-linha fl-num" }, p.numero)),
       el("div", { class: "fl-duas" },
-        quadro("Remetente", campo("Empresa / Setor", p.remetente), campo("Responsável", "")),
-        quadro("Destinatário", campo("Empresa / Unidade", p.destinatario), campo("Responsável pelo recebimento", nomes))),
-      itens(p),
-      observacoes(p),
-      el("p", { class: "fl-declaro" }, "Declaro que recebi os itens acima discriminados, em ", el("b", {}, "perfeitas condições de uso e conservação"), "."),
-      el("div", { class: "fl-duas fl-assinaturas" }, blocoAssinatura("Entregue por", null), primeiro),
+        quadro(cfg.remetente.rotulo, campo(cfg.remetente.empresa, p.remetente), cfg.remetente.responsavel ? campo(cfg.remetente.responsavel, v.respRem) : null),
+        quadro(cfg.destinatario.rotulo, campo(cfg.destinatario.empresa, p.destinatario),
+          cfg.destinatario.responsavel ? campo(cfg.destinatario.responsavel, v.respDest || nomes) : null)),
+      cfg.itens.mostrar ? itens(v) : null,
+      cfg.observacoes.mostrar ? observacoes(v) : null,
+      cfg.declaracao ? el("p", { class: "fl-declaro" }, window.CSIModelo.pedacos(cfg.declaracao).map((x) => (x.b ? el("b", {}, x.t) : x.t))) : null,
+      el("div", { class: "fl-duas fl-assinaturas" }, cfg.entregue.mostrar ? blocoAssinatura(cfg.entregue.rotulo, null) : null, primeiros),
       rodape(true))];
     for (let i = 0; i < demais.length; i += POR_FOLHA) {
       folhas.push(el("section", { class: "fl-pagina" },
         cabecalho(),
-        el("h1", { class: "fl-titulo menor" }, "Protocolo"),
+        el("h1", { class: "fl-titulo menor" }, cfg.titulo),
         el("p", { class: "fl-sub" }, `Nº ${p.numero} · assinaturas (continuação)`),
         el("div", { class: "fl-duas fl-assinaturas" }, demais.slice(i, i + POR_FOLHA)),
         rodape(true)));

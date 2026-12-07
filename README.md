@@ -5,9 +5,20 @@ Livro de protocolo de correspondência da CSI. Quem entrega ou recebe algo assin
 ## Como funciona
 
 - **Início** (`index.html`): três botões — Novo protocolo, Meus protocolos e Histórico. Um menu com os mesmos atalhos aparece no topo de todas as telas.
-- **Criar protocolo** (`novo.html`): sem login. A CSI entrega algo, ou alguém traz algo para a CSI.
+- **Criar protocolo** (`novo.html`): sem login. Escolhe-se o **modelo** (Correspondência, Material, Aviso…) e os campos seguem a folha impressa: assunto, remetente e destinatário (empresa + responsável), tabela de itens (descrição, nº de série, complemento, quantidade), observações e nº de assinaturas. A CSI entrega algo, ou alguém traz algo para a CSI.
 - **Assinar** (`p.html#<token>`): sem login. Nome completo, CPF, telefone (opcional) e assinatura com o dedo. Cada protocolo tem um **QR Code** que abre essa página em outro celular. Um protocolo pode ter de 1 a 20 assinaturas e fecha sozinho quando a última é colhida.
-- **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
+- **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data, modelo e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
+- **Administrador** (coluna `admin` em `protocolo.painel_usuario`): no Histórico aparecem as abas **Modelos** (montar/editar/duplicar/apagar modelos, com prévia da folha), **Usuários** (cadastrar login, liberar/desativar acesso, tornar admin, nova senha) e o botão **Apagar** protocolo.
+
+## Modelos
+
+Um modelo (`protocolo.modelo`, JSON em `config`, normalizado por `js/modelo.js` e pela API) define: título impresso, se pede assunto, rótulos dos quadros Remetente/Destinatário (campo vazio = não pede), colunas da tabela de itens (título vazio = esconde a coluna; ou esconde a tabela toda), observações, **declaração** (texto da folha e da tela de assinatura; aceita `**negrito**`), bloco "Entregue por" e nº de assinaturas padrão. É aqui que entrarão futuramente os **termos de ciência** da clínica (um modelo com a declaração/termo e sem itens).
+
+O protocolo guarda uma **cópia** do modelo usado (`formulario`) e os campos preenchidos (`dados`): editar ou apagar um modelo depois não altera protocolos antigos nem a folha impressa deles. Protocolos antigos (sem modelo) continuam abrindo e imprimindo normalmente.
+
+## Apagar protocolo
+
+Só o administrador, pelo Histórico (lista ou detalhe), com confirmação e motivo opcional. Apaga o protocolo, as assinaturas e os eventos (função `protocolo.apagar_protocolo`, a única porta que ultrapassa a imutabilidade) e deixa em `protocolo.exclusao` apenas o rastro: número, situação, quantas assinaturas, motivo, quem apagou e quando. Não há como desfazer.
 
 ## Impressão (folha A4)
 
@@ -17,7 +28,7 @@ O botão **Imprimir comprovante** (na tela do protocolo e no painel) imprime a f
 - **Depois de assinado**, cada pessoa aparece em *Recebido por* com nome, **assinatura desenhada**, data e (no painel) CPF mascarado. Mais de uma assinatura segue em folhas de continuação.
 - A imagem da assinatura só sai do servidor para o **painel** (com login). Na tela pública do protocolo, a folha mostra a assinatura de quem assinou *naquele aparelho, naquela sessão*; as demais saem com nome e data. Para a folha completa de qualquer protocolo, imprima pelo Histórico.
 - Imprimindo pelo painel, uma última folha traz o **registro eletrônico** de cada assinatura (hora do servidor, IP, aparelho, localização e impressão digital).
-- Arquivos: `js/folha.js` (monta a folha), `css/folha.css` (layout e cores do PDF de referência), `img/logo-csi.png`.
+- Arquivos: `js/folha.js` (monta a folha a partir do modelo), `css/folha.css` (layout e cores do PDF de referência), `img/logo-csi.png`.
 
 ## Onde ficam os dados
 
@@ -29,10 +40,12 @@ O schema **não é exposto** na API pública: `anon` e `authenticated` não têm
 | `protocolo` | Correspondência, número (`2026-000001`), token secreto do link/QR, situação |
 | `assinatura` | Nome, CPF (cifrado + hash + mascarado), telefone, imagem da assinatura, hora do servidor, IP, aparelho, localização, hash de integridade. **Imutável** |
 | `evento` | Histórico (criado, assinado, concluído, cancelado, consulta no painel). Imutável |
-| `painel_usuario` | Quem pode abrir o painel |
+| `painel_usuario` | Quem pode abrir o painel e quem é administrador |
+| `modelo` | Modelos de protocolo (campos e folha) |
+| `exclusao` | Rastro dos protocolos apagados (sem dados pessoais). Imutável |
 | `limite` | Contador de requisições por IP (anti-abuso) |
 
-Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerrado não muda; protocolo nunca é apagado; o mesmo CPF não assina duas vezes o mesmo protocolo.
+Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerrado não muda; protocolo só é apagado pela função do administrador (com rastro); o mesmo CPF não assina duas vezes o mesmo protocolo.
 
 ## Estrutura
 
@@ -40,6 +53,7 @@ Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerra
 index.html (início), novo.html, meus.html, p.html, painel.html   telas (HTML/CSS/JS puro, sem build)
 css/ js/ img/ vendor/             estilos, scripts, logo e gerador de QR Code
 supabase/functions/protocolo-api/index.ts   API (Edge Function, Deno)
+supabase/migrations/              SQL do banco (aplicar em ordem antes de publicar a API e o site)
 dev/servidor-local.cjs            servidor de teste local com API simulada (não faz parte do site)
 ```
 
@@ -48,7 +62,7 @@ O site é publicado pelo **GitHub Pages** (*Settings → Pages → Deploy from a
 ## Configuração
 
 1. **Segredo da API** (obrigatório para assinar): no Supabase, *Edge Functions → Secrets*, crie `PROTOCOLO_SEGREDO` com um texto aleatório longo (mínimo 24 caracteres; ex.: `openssl rand -base64 32`). Ele protege o CPF cifrado e o hash usado na busca por CPF. **Guarde uma cópia em local seguro: se for perdido ou trocado, os CPFs já gravados não poderão mais ser lidos nem buscados.**
-2. **Painel**: libere usuários inserindo o `id` do usuário em `protocolo.painel_usuario`.
+2. **Painel**: o administrador cadastra e libera usuários na aba **Usuários** do Histórico (ou insira o `id` do usuário em `protocolo.painel_usuario`). Para o primeiro administrador: `update protocolo.painel_usuario set admin = true where user_id = '…'`.
 3. **Site**: já sai pelo GitHub Pages ao enviar para a branch publicada. Os endereços do Supabase estão em `js/config.js` (são públicos).
 4. **Cores/logo**: as cores ficam nas variáveis do topo de `css/app.css`.
 
@@ -58,7 +72,7 @@ O site é publicado pelo **GitHub Pages** (*Settings → Pages → Deploy from a
 node dev/servidor-local.cjs 5177   # abre http://localhost:5177
 ```
 
-Login de teste do painel (somente no servidor local): usuário `teste` / senha `ok`.
+Login de teste do painel (somente no servidor local, já administrador): usuário `teste` / senha `ok`. Os modelos iniciais do servidor local vêm da própria migração.
 
 ## Observações legais
 
