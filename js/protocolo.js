@@ -22,7 +22,7 @@
       const f = firmas.find((x) => x.assinado_em === a.assinado_em) || firmas.find((x) => x.nome === a.nome);
       return f ? { ...a, assinatura_png: f.png, hash: f.hash } : a;
     });
-    window.CSIFolha.montar($("folha"), proto, ass);
+    window.CSIFolha.montar($("folha"), proto, ass, { link });
   }
 
   function mostrarFalha(msg) {

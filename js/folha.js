@@ -13,7 +13,7 @@
     const cfg = window.CSIModelo.normalizar(p.formulario);
     if (p.dados) {
       const d = p.dados;
-      return { cfg, assunto: d.assunto || "", respRem: d.remetente_responsavel || "", respDest: d.destinatario_responsavel || "",
+      return { cfg, assunto: d.assunto || ASSUNTO[p.tipo] || "", respRem: d.remetente_responsavel || "", respDest: d.destinatario_responsavel || "",
         itens: Array.isArray(d.itens) ? d.itens : [], obs: d.observacoes || "" };
     }
     const itens = String(p.descricao || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((descricao) => ({ descricao }));
@@ -90,7 +90,18 @@
     return [el("div", { class: "fl-logo" }, el("img", { src: "img/logo-csi.png", alt: "CSI — Clínica de Saúde e Imagem" })), el("div", { class: "fl-barra" })];
   }
 
-  function pagina(p, assinaturas) {
+  // QR Code do link de assinatura, no canto da primeira folha. SVG gerado pela biblioteca a partir do próprio link.
+  function qrCanto(link) {
+    if (!link || typeof window.qrcode !== "function") return null;
+    const q = window.qrcode(0, "M");
+    q.addData(link);
+    q.make();
+    const svg = el("div", { class: "fl-qr-img" });
+    svg.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    return el("div", { class: "fl-qr" }, svg, el("div", { class: "fl-qr-leg" }, "Assinar pelo celular"));
+  }
+
+  function pagina(p, assinaturas, link) {
     const v = visao(p), cfg = v.cfg;
     const ass = assinaturas || [];
     const lugares = p.situacao === "cancelado" ? ass.length : Math.max(p.assinaturas_previstas || 1, ass.length, 1);
@@ -102,6 +113,7 @@
     const primeiros = recebidos.slice(0, naPrimeira), demais = recebidos.slice(naPrimeira);
 
     const folhas = [el("section", { class: "fl-pagina" },
+      p.situacao === "cancelado" ? null : qrCanto(link),
       cabecalho(),
       el("h1", { class: "fl-titulo" }, cfg.titulo),
       p.situacao === "cancelado" ? el("div", { class: "fl-cancelado" }, "Protocolo cancelado") : null,
@@ -154,10 +166,11 @@
       rodape(false));
   }
 
-  // assinaturas: [{ nome, assinado_em, assinatura_png?, cpf?, hash?, ... }]. Com `anexo: true` inclui a folha de rastreio.
+  // assinaturas: [{ nome, assinado_em, assinatura_png?, cpf?, hash?, ... }]. Com `anexo: true` inclui a folha de rastreio;
+  // com `link` imprime o QR Code que abre a página de assinatura.
   function montar(destino, p, assinaturas, opcoes) {
     const ass = assinaturas || [];
-    const partes = pagina(p, ass);
+    const partes = pagina(p, ass, opcoes && opcoes.link);
     if (opcoes && opcoes.anexo && ass.some((a) => a.hash_registro)) partes.push(anexo(p, ass));
     destino.replaceChildren(...partes);
   }
