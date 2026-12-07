@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4ea2">
+  <meta name="referrer" content="no-referrer">
+  <title>Novo protocolo — CSI Protocolo</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="dentro">
+      <a class="marca" href="/">
+        <span class="logo">CSI</span>
+        <span class="nome">Protocolo<span class="sub">Livro de correspondência</span></span>
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="cartao">
+      <h1>Novo protocolo</h1>
+      <p class="ajuda">Preencha os dados da correspondência. Depois, a pessoa assina na tela do celular ou lê o QR Code e assina no próprio aparelho.</p>
+
+      <form id="form" novalidate autocomplete="off">
+        <div class="escolha" role="radiogroup" aria-label="Tipo de protocolo">
+          <div>
+            <input type="radio" name="tipo" id="t-entrega" value="entrega" checked>
+            <label for="t-entrega"><strong>A CSI está entregando</strong><span>Levamos algo para outra pessoa assinar.</span></label>
+          </div>
+          <div>
+            <input type="radio" name="tipo" id="t-recebimento" value="recebimento">
+            <label for="t-recebimento"><strong>A CSI está recebendo</strong><span>Alguém trouxe algo e a CSI assina.</span></label>
+          </div>
+        </div>
+
+        <div class="linha duas">
+          <div class="campo">
+            <label for="remetente">De quem (remetente)</label>
+            <input type="text" id="remetente" maxlength="200" required>
+          </div>
+          <div class="campo">
+            <label for="destinatario">Para quem (destinatário)</label>
+            <input type="text" id="destinatario" maxlength="200" required>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label for="endereco">Endereço <span class="opc">(opcional)</span></label>
+          <input type="text" id="endereco" maxlength="300">
+        </div>
+
+        <div class="campo">
+          <label for="descricao">O que está sendo entregue</label>
+          <textarea id="descricao" maxlength="1000" required placeholder="Ex.: Envelope lacrado com laudos, 3 caixas de material…"></textarea>
+        </div>
+
+        <div class="campo">
+          <label for="previstas">Quantas assinaturas serão colhidas?</label>
+          <input type="number" id="previstas" min="1" max="20" value="1" inputmode="numeric">
+          <p class="ajuda">O protocolo fecha sozinho quando a última assinatura for registrada.</p>
+        </div>
+
+        <div class="isca" aria-hidden="true">
+          <label for="site">Não preencha</label>
+          <input type="text" id="site" tabindex="-1" autocomplete="off">
+        </div>
+
+        <div id="erro" class="caixa-erro" role="alert" hidden></div>
+        <button class="botao cheio" id="enviar" type="submit">Criar protocolo</button>
+      </form>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <a href="/painel">Painel (histórico)</a>
+  </footer>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/comum.js"></script>
+  <script src="/js/novo.js"></script>
+</body>
+</html>

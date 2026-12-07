@@ -1,0 +1,182 @@
+(function () {
+  const { el, dataHora, mascaraCpf, mascaraTelefone, cpfValido, dispositivo, chamar } = window.CSIUtil;
+  const $ = (id) => document.getElementById(id);
+
+  const token = (location.pathname.match(/\/p\/([0-9a-f]{36})\/?$/) || [])[1];
+  const link = location.origin + "/p/" + token;
+  let proto = null, pad = null, enviando = false;
+
+  function mostrarFalha(msg) {
+    $("carregando").hidden = true; $("conteudo").hidden = true; $("falha").hidden = false;
+    if (msg) $("falha-msg").textContent = msg;
+  }
+
+  const ROTULO_TIPO = { entrega: "A CSI entrega", recebimento: "A CSI recebe" };
+  const ROTULO_SIT = { aberto: "Aguardando assinatura", assinado: "Assinado", cancelado: "Cancelado" };
+
+  function renderResumo() {
+    const p = proto;
+    const n = p.assinaturas.length, tot = p.assinaturas_previstas;
+    const barra = el("div", { class: "progresso", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": tot, "aria-valuenow": n });
+    const i = el("i"); i.style.width = Math.min(100, Math.round((n / tot) * 100)) + "%"; barra.append(i);
+    const lista = el("ul", { class: "lista-ass" },
+      p.assinaturas.map((a) => el("li", {}, el("span", {}, a.nome), el("small", {}, dataHora(a.assinado_em)))));
+    $("resumo").replaceChildren(
+      el("div", { class: "titulo-protocolo" },
+        el("span", { class: "numero" }, "Nº " + p.numero),
+        el("span", { class: "selo " + p.situacao }, ROTULO_SIT[p.situacao] || p.situacao)),
+      el("dl", { class: "dados" },
+        el("div", {}, el("dt", {}, "Tipo"), el("dd", {}, ROTULO_TIPO[p.tipo] || p.tipo)),
+        el("div", {}, el("dt", {}, "Criado em"), el("dd", {}, dataHora(p.criado_em))),
+        el("div", {}, el("dt", {}, "De (remetente)"), el("dd", {}, p.remetente)),
+        el("div", {}, el("dt", {}, "Para (destinatário)"), el("dd", {}, p.destinatario)),
+        p.endereco ? el("div", { class: "largo" }, el("dt", {}, "Endereço"), el("dd", {}, p.endereco)) : null,
+        el("div", { class: "largo" }, el("dt", {}, "Descrição"), el("dd", {}, p.descricao)),
+        p.concluido_em ? el("div", {}, el("dt", {}, p.situacao === "cancelado" ? "Cancelado em" : "Concluído em"), el("dd", {}, dataHora(p.concluido_em))) : null),
+      el("h3", {}, `Assinaturas: ${n} de ${tot}`),
+      barra,
+      n ? lista : el("p", { class: "ajuda" }, "Nenhuma assinatura ainda."));
+    document.title = `Protocolo ${p.numero} — CSI Protocolo`;
+  }
+
+  function renderQr() {
+    const q = qrcode(0, "M");
+    q.addData(link);
+    q.make();
+    $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); // SVG gerado pela biblioteca a partir do próprio link
+  }
+
+  function atualizarBlocos() {
+    const aberto = proto.situacao === "aberto";
+    $("bloco-qr").hidden = !aberto && proto.situacao === "cancelado";
+    if (!$("sucesso").hidden) { $("bloco-assinar").hidden = true; return; }
+    $("bloco-assinar").hidden = !aberto;
+    if (aberto && pad) pad.ajustar();
+  }
+
+  async function carregar(primeira) {
+    try {
+      proto = await chamar("GET", "/protocolos/" + token);
+    } catch (e) {
+      if (primeira) mostrarFalha(e.status === 404 ? "Confira se o link ou o QR Code está completo." : e.message);
+      return;
+    }
+    $("carregando").hidden = true; $("falha").hidden = true; $("conteudo").hidden = false;
+    renderResumo();
+    atualizarBlocos();
+    if (primeira) {
+      renderQr();
+      if (new URLSearchParams(location.search).get("novo") === "1") {
+        $("aviso-novo").hidden = false;
+        history.replaceState(null, "", location.pathname);
+      }
+    }
+  }
+
+  // ---------- assinatura ----------
+  function erro(msg) {
+    const c = $("erro");
+    c.textContent = msg || ""; c.hidden = !msg;
+    if (msg) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function posicao() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy }),
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+    });
+  }
+
+  function limparFormulario() {
+    $("nome").value = ""; $("cpf").value = ""; $("telefone").value = "";
+    $("aceite").checked = false; $("geo").checked = false;
+    pad.limpar(); erro("");
+  }
+
+  function mostrarSucesso(r) {
+    $("bloco-assinar").hidden = true;
+    $("sucesso").hidden = false;
+    const falta = r.previstas - r.assinaturas;
+    $("sucesso-msg").textContent = r.situacao === "assinado"
+      ? `Protocolo ${r.numero} concluído: todas as ${r.previstas} assinatura(s) foram registradas.`
+      : `Protocolo ${r.numero}: ${r.assinaturas} de ${r.previstas} assinatura(s). Falta${falta > 1 ? "m" : ""} ${falta}.`;
+    $("sucesso-hash").textContent = "Registro " + dataHora(r.assinado_em) + " · " + r.hash.slice(0, 16);
+    const bt = $("sucesso-botoes");
+    bt.replaceChildren();
+    if (r.situacao === "aberto") {
+      bt.append(el("button", { type: "button", class: "botao", onclick: () => {
+        $("sucesso").hidden = true; $("bloco-assinar").hidden = false; limparFormulario(); pad.ajustar();
+        $("nome").focus();
+      } }, "Adicionar outra assinatura"));
+    }
+    $("sucesso").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  function iniciarForm() {
+    pad = window.CSIAssinatura.criar($("canvas"), (ok) => {
+      $("dica").hidden = ok || false;
+      $("ass-status").textContent = ok ? "Assinatura desenhada" : "Ainda sem assinatura";
+    });
+    $("dica").hidden = false;
+    $("limpar").addEventListener("click", () => { pad.limpar(); $("dica").hidden = false; });
+    $("cpf").addEventListener("input", (e) => { e.target.value = mascaraCpf(e.target.value); });
+    $("telefone").addEventListener("input", (e) => { e.target.value = mascaraTelefone(e.target.value); });
+
+    $("form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (enviando) return;
+      erro("");
+      const nome = $("nome").value.trim().replace(/\s+/g, " ");
+      if (nome.length < 5 || !nome.includes(" ")) return erro("Informe o nome completo.");
+      if (!cpfValido($("cpf").value)) return erro("CPF inválido. Confira os números.");
+      const tel = $("telefone").value.replace(/\D/g, "");
+      if (tel && (tel.length < 10 || tel.length > 13)) return erro("Telefone inválido. Informe DDD + número ou deixe em branco.");
+      if (!pad.valido()) return erro("Desenhe a sua assinatura no quadro.");
+      if (!$("aceite").checked) return erro("Marque a declaração para poder assinar.");
+
+      enviando = true;
+      const b = $("enviar");
+      b.disabled = true; b.textContent = "Assinando…";
+      try {
+        const localizacao = $("geo").checked ? await posicao() : null;
+        const r = await chamar("POST", "/protocolos/" + token + "/assinaturas", {
+          nome, cpf: $("cpf").value.replace(/\D/g, ""), telefone: tel || undefined,
+          assinatura_png: pad.png(), aceite: true, dispositivo: dispositivo(),
+          localizacao: localizacao || undefined, site: $("site").value,
+        });
+        mostrarSucesso(r);
+        carregar(false);
+      } catch (e) {
+        erro(e.message);
+        if (e.status === 409) carregar(false);
+      } finally {
+        enviando = false; b.disabled = false; b.textContent = "Assinar";
+      }
+    });
+  }
+
+  // ---------- botões do QR ----------
+  function iniciarBotoes() {
+    $("copiar").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(link); $("copiado").textContent = "Link copiado."; }
+      catch (_) { window.prompt("Copie o link:", link); }
+    });
+    if (navigator.share) {
+      $("compartilhar").hidden = false;
+      $("compartilhar").addEventListener("click", () => {
+        navigator.share({ title: "Protocolo " + proto.numero, text: "Protocolo CSI " + proto.numero, url: link }).catch(() => {});
+      });
+    }
+    $("imprimir").addEventListener("click", () => window.print());
+  }
+
+  if (!token) { mostrarFalha("O endereço do protocolo está incompleto."); return; }
+  iniciarForm();
+  iniciarBotoes();
+  carregar(true);
+  // Se outra pessoa assinar pelo próprio celular (QR Code), esta tela atualiza sozinha.
+  setInterval(() => { if (!document.hidden && proto && proto.situacao === "aberto" && !enviando) carregar(false); }, 10000);
+})();

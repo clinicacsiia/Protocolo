@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4ea2">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Painel — CSI Protocolo</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="dentro">
+      <a class="marca" href="/painel">
+        <span class="logo">CSI</span>
+        <span class="nome">Protocolo<span class="sub">Painel · histórico</span></span>
+      </a>
+      <span class="espaco"></span>
+      <span class="usuario" id="usuario"></span>
+      <a class="botao no-topo" href="/" id="novo" hidden>Novo protocolo</a>
+      <button class="botao no-topo" id="sair" type="button" hidden>Sair</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Entrar -->
+    <section class="cartao login-cartao" id="tela-login" hidden>
+      <h1>Entrar no painel</h1>
+      <p class="ajuda">Use o mesmo e-mail e senha dos Indicadores.</p>
+      <form id="form-login" novalidate>
+        <div class="campo">
+          <label for="email">E-mail</label>
+          <input type="email" id="email" autocomplete="username" required>
+        </div>
+        <div class="campo">
+          <label for="senha">Senha</label>
+          <input type="password" id="senha" autocomplete="current-password" required>
+        </div>
+        <div id="erro-login" class="caixa-erro" role="alert" hidden></div>
+        <button class="botao cheio" id="entrar" type="submit">Entrar</button>
+      </form>
+    </section>
+
+    <!-- Lista -->
+    <div id="tela-lista" hidden>
+      <section class="cartao">
+        <form class="filtros" id="form-filtros">
+          <div class="campo">
+            <label for="f-q">Buscar</label>
+            <input type="text" id="f-q" placeholder="Número, nome, CPF, destinatário…" autocomplete="off">
+          </div>
+          <div class="campo">
+            <label for="f-sit">Situação</label>
+            <select id="f-sit">
+              <option value="">Todas</option>
+              <option value="aberto">Aguardando assinatura</option>
+              <option value="assinado">Assinado</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="f-tipo">Tipo</label>
+            <select id="f-tipo">
+              <option value="">Todos</option>
+              <option value="entrega">A CSI entrega</option>
+              <option value="recebimento">A CSI recebe</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="f-de">De</label>
+            <input type="date" id="f-de">
+          </div>
+          <div class="campo">
+            <label for="f-ate">Até</label>
+            <input type="date" id="f-ate">
+          </div>
+        </form>
+      </section>
+      <section class="cartao">
+        <div id="lista-msg" class="vazio">Carregando…</div>
+        <table class="tabela" id="tabela" hidden>
+          <thead><tr><th>Nº</th><th>Data</th><th>Tipo</th><th>De → Para</th><th>Assinaturas</th><th>Situação</th></tr></thead>
+          <tbody id="corpo"></tbody>
+        </table>
+        <div class="paginacao" id="paginacao" hidden>
+          <button class="botao sec pequeno" id="ant" type="button">← Anterior</button>
+          <span id="pag-info"></span>
+          <button class="botao sec pequeno" id="prox" type="button">Próxima →</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Detalhe -->
+    <div id="tela-detalhe" hidden>
+      <p class="nao-imprimir"><a href="#" id="voltar">← Voltar à lista</a></p>
+      <p class="so-impressao"><strong>CSI — Comprovante de protocolo de correspondência</strong></p>
+      <div id="detalhe"></div>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/comum.js"></script>
+  <script src="/js/painel.js"></script>
+</body>
+</html>
