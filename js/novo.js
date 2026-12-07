@@ -97,7 +97,22 @@
     $("bloco-modelos").hidden = modelos.length < 2;
   }
 
+  // Logado no Histórico: dá para já atribuir o protocolo a quem vai colher as assinaturas.
+  async function carregarResponsaveis() {
+    const t = await window.CSISessao.tokenValido();
+    if (!t) return;
+    try {
+      const r = await chamar("GET", "/painel/responsaveis", undefined, t);
+      if (!r.itens.length) return;
+      $("resp-lista").replaceChildren(...r.itens.map((u) => el("div", { class: "marcar" },
+        el("input", { type: "checkbox", id: "resp-" + u.id, value: u.id }),
+        el("label", { for: "resp-" + u.id }, u.nome, el("span", { class: "opc" }, "  (" + u.usuario + ")")))));
+      $("bloco-resp").hidden = false;
+    } catch (_) { /* sem login válido: o campo simplesmente não aparece */ }
+  }
+
   async function iniciar() {
+    carregarResponsaveis();
     try {
       const r = await chamar("GET", "/modelos");
       modelos = r.itens || [];
@@ -143,7 +158,10 @@
     const b = $("enviar");
     b.disabled = true; b.textContent = "Criando…";
     try {
-      const r = await chamar("POST", "/protocolos", corpo);
+      const resp = [...document.querySelectorAll("#resp-lista input:checked")].map((i) => i.value);
+      let tk;
+      if (resp.length) { corpo.responsaveis = resp; tk = await window.CSISessao.tokenValido(); }
+      const r = await chamar("POST", "/protocolos", corpo, tk);
       const resumo = dados.itens.map((i) => i.descricao).filter(Boolean).join(", ") || dados.assunto || dados.observacoes || "";
       window.CSIMeus.salvar(r.token, { tipo: corpo.tipo, remetente: dados.remetente, destinatario: dados.destinatario, descricao: resumo,
         assinaturas_previstas: corpo.assinaturas_previstas, numero: r.numero, assinaturas: 0, situacao: "aberto", criado_em: new Date().toISOString() });

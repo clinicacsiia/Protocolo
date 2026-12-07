@@ -67,7 +67,13 @@ async function api(req, res, rota, url) {
         for (const [k, n] of [["destinatario", "Destinatário"], ["remetente", "Remetente"], ["descricao", "Descrição"]])
           if (!String(b[k] || "").trim()) return enviar(res, 400, { erro: "Preencha: " + n });
       }
-      const p = { id: crypto.randomUUID(), numero: `2026-${String(++seq).padStart(6, "0")}`, token: crypto.randomBytes(18).toString("hex"),
+      let resp = [];
+      if (Array.isArray(b.responsaveis) && b.responsaveis.length) {
+        if (req.headers.authorization !== "Bearer token-teste") return enviar(res, 401, { erro: "Faça login" });
+        resp = [...new Set(b.responsaveis)];
+        if (!resp.every((id) => usuarios.some((u) => u.id === id && u.ativo))) return enviar(res, 400, { erro: "Escolha só usuários ativos do Histórico" });
+      }
+      const p = { resp, id: crypto.randomUUID(), numero: `2026-${String(++seq).padStart(6, "0")}`, token: crypto.randomBytes(18).toString("hex"),
         tipo: b.tipo, destinatario: b.destinatario, remetente: b.remetente, descricao: b.descricao, endereco: b.endereco || null, ...extra,
         assinaturas_previstas: b.assinaturas_previstas || 1, situacao: "aberto", criado_em: new Date().toISOString(), concluido_em: null, assinaturas: [] };
       protocolos.unshift(p); eventos.push({ pid: p.id, tipo: "criado", criado_em: p.criado_em });
@@ -105,6 +111,13 @@ async function api(req, res, rota, url) {
   if (seg[0] === "painel") {
     if (req.headers.authorization !== "Bearer token-teste") return enviar(res, 401, { erro: "Sessão expirada. Entre novamente." });
     if (seg[1] === "eu") return enviar(res, 200, { email: "teste@csi.local", nome: "teste@csi.local", admin: !req.headers["x-sem-admin"] });
+    const eu = usuarios.find((u) => u.usuario === "teste");
+    const nomesResp = (p) => (p.resp || []).map((id) => usuarios.find((u) => u.id === id)).filter(Boolean).map((u) => ({ id: u.id, nome: u.nome }));
+    if (seg[1] === "responsaveis" && m === "GET") return enviar(res, 200, { itens: usuarios.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, usuario: u.usuario })) });
+    if (seg[1] === "meus" && m === "GET") {
+      const itens = protocolos.filter((p) => (p.resp || []).includes(eu.id)).map(({ token, assinaturas, resp, ...r }) => ({ ...r, token: r.situacao === "aberto" ? token : undefined, assinaturas: assinaturas.length }));
+      return enviar(res, 200, { itens });
+    }
     if (seg[1] === "usuarios") {
       if (seg.length === 2 && m === "GET") return enviar(res, 200, { itens: usuarios });
       const b = await ler(req);
@@ -142,12 +155,21 @@ async function api(req, res, rota, url) {
     if (seg[1] === "protocolos" && seg.length === 2) {
       const q = (url.searchParams.get("q") || "").toLowerCase(), sit = url.searchParams.get("situacao");
       const itens = protocolos.filter((p) => (!sit || p.situacao === sit) && (!q || [p.numero, p.destinatario, p.remetente, p.descricao, ...p.assinaturas.map((a) => a.nome)].join(" ").toLowerCase().includes(q)))
-        .map(({ token, assinaturas, ...r }) => ({ ...r, assinaturas: assinaturas.length }));
+        .map(({ token, assinaturas, resp, ...r }) => ({ ...r, responsaveis: nomesResp({ resp }).map((x) => x.nome), assinaturas: assinaturas.length }));
       return enviar(res, 200, { pagina: 1, total: itens.length, itens });
     }
     const p = protocolos.find((x) => x.id === seg[2]);
     if (!p) return enviar(res, 404, { erro: "Protocolo não encontrado" });
-    if (seg.length === 3) return enviar(res, 200, { ...p, token: p.situacao === "aberto" ? p.token : undefined, criado_ip: "127.0.0.1",
+    if (seg.length === 4 && seg[3] === "responsaveis" && m === "POST") {
+      const b = await ler(req);
+      if (p.situacao !== "aberto") return enviar(res, 409, { erro: "Só dá para atribuir em protocolo aberto" });
+      const ids = [...new Set(b.user_ids || [])];
+      if (!ids.every((id) => usuarios.some((u) => u.id === id && u.ativo))) return enviar(res, 400, { erro: "Escolha só usuários ativos do Histórico" });
+      p.resp = ids;
+      eventos.push({ pid: p.id, tipo: "responsaveis", detalhe: { usuario: "teste@csi.local", responsaveis: nomesResp(p).map((x) => x.nome) }, criado_em: new Date().toISOString() });
+      return enviar(res, 200, { ok: true, numero: p.numero });
+    }
+    if (seg.length === 3) return enviar(res, 200, { ...p, responsaveis: nomesResp(p), resp: undefined, token: p.situacao === "aberto" ? p.token : undefined, criado_ip: "127.0.0.1",
       assinaturas: p.assinaturas.map((a) => ({ ...a, cpf: a.cpf_mascarado, integridade: true })), eventos: eventos.filter((e) => e.pid === p.id) });
     if (seg[3] === "apagar") {
       const b = await ler(req);

@@ -280,6 +280,18 @@ function conferirDados(cfg: Config, d: any) {
   return { remetente, destinatario, descricao, dados };
 }
 
+// Ids de usuários ativos do Histórico que ficam responsáveis por colher as assinaturas.
+async function validarResponsaveis(v: unknown): Promise<string[]> {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 20) throw new HttpErr(400, "Responsáveis inválidos");
+  const ids = [...new Set(v)] as string[];
+  if (!ids.every((x) => typeof x === "string" && UUID_RE.test(x))) throw new HttpErr(400, "Responsáveis inválidos");
+  if (!ids.length) return [];
+  const rows = await sql`select user_id from protocolo.painel_usuario where ativo and user_id::text in ${sql(ids)}`;
+  if (rows.length !== ids.length) throw new HttpErr(400, "Escolha só usuários ativos do Histórico");
+  return ids;
+}
+
 async function criarProtocolo(req: Request) {
   const ip = ipDe(req);
   await limitar(`criar:${ip}`, 20, "1 hour");
@@ -317,6 +329,15 @@ async function criarProtocolo(req: Request) {
   }
   if (!Number.isInteger(previstas) || previstas < 1 || previstas > 20) throw new HttpErr(400, "Assinaturas previstas: de 1 a 20");
 
+  // Atribuir responsáveis na criação exige estar logado no Histórico.
+  let responsaveis: string[] = [];
+  let quem = "";
+  if (Array.isArray(b.responsaveis) && b.responsaveis.length) {
+    const u = await usuarioPainel(req);
+    quem = u.email;
+    responsaveis = await validarResponsaveis(b.responsaveis);
+  }
+
   const r = await sql.begin(async (tx) => {
     const [p] = await tx`
       insert into protocolo.protocolo (tipo, destinatario, endereco, remetente, descricao, assinaturas_previstas, criado_ip, criado_dispositivo, modelo_id, modelo_nome, formulario, dados)
@@ -324,6 +345,9 @@ async function criarProtocolo(req: Request) {
               ${modelo.id}, ${modelo.nome}, ${modelo.cfg ? tx.json(modelo.cfg) : null}, ${modelo.dados ? tx.json(modelo.dados as never) : null})
       returning id, numero, token`;
     await tx`insert into protocolo.evento (protocolo_id, tipo, ip) values (${p.id}, 'criado', ${ip})`;
+    for (const uid of responsaveis) {
+      await tx`insert into protocolo.responsavel (protocolo_id, user_id, atribuido_por) values (${p.id}, ${uid}, ${quem})`;
+    }
     return p;
   });
   return json({ numero: r.numero, token: r.token }, 201);
@@ -427,6 +451,9 @@ async function listarPainel(url: URL) {
     select p.id, p.numero, p.tipo, p.destinatario, p.remetente, p.descricao, p.situacao, p.assinaturas_previstas,
            p.criado_em, p.concluido_em, p.modelo_nome,
            (select count(*) from protocolo.assinatura a where a.protocolo_id = p.id)::int as assinaturas,
+           coalesce((select array_agg(coalesce(pu.nome, split_part(u.email, '@', 1)) order by pu.nome)
+                     from protocolo.responsavel r join protocolo.painel_usuario pu on pu.user_id = r.user_id
+                     join auth.users u on u.id = r.user_id where r.protocolo_id = p.id), '{}') as responsaveis,
            count(*) over()::int as total
     from protocolo.protocolo p
     where (${sit}::text is null or p.situacao = ${sit})
@@ -449,6 +476,10 @@ async function detalhePainel(id: string, user: { id: string; email: string }) {
   const ass = await sql`select * from protocolo.assinatura where protocolo_id = ${id} order by assinado_em`;
   const ev = await sql`select tipo, detalhe, ip, criado_em from protocolo.evento where protocolo_id = ${id} order by id`;
   await sql`insert into protocolo.evento (protocolo_id, tipo, detalhe) values (${id}, 'consulta_painel', ${sql.json({ usuario: user.email })})`;
+  const responsaveis = await sql`
+    select r.user_id as id, coalesce(pu.nome, split_part(u.email, '@', 1)) as nome
+    from protocolo.responsavel r join protocolo.painel_usuario pu on pu.user_id = r.user_id join auth.users u on u.id = r.user_id
+    where r.protocolo_id = ${id} order by nome`;
   const assinaturas = [];
   for (const a of ass) {
     const esperado = await hashRegistro({
@@ -463,7 +494,7 @@ async function detalhePainel(id: string, user: { id: string; email: string }) {
   }
   // O token (parte secreta do link) só sai para o painel enquanto o protocolo ainda aceita assinatura.
   const { token, criado_ip, criado_dispositivo, ...pub } = p;
-  return json({ ...pub, token: p.situacao === "aberto" ? token : undefined, criado_ip, criado_dispositivo, assinaturas, eventos: ev });
+  return json({ ...pub, token: p.situacao === "aberto" ? token : undefined, criado_ip, criado_dispositivo, assinaturas, eventos: ev, responsaveis });
 }
 
 async function cancelar(req: Request, id: string, user: { id: string; email: string }) {
@@ -478,6 +509,52 @@ async function cancelar(req: Request, id: string, user: { id: string; email: str
   });
   if (!r) throw new HttpErr(409, "Só é possível cancelar protocolo aberto");
   return json({ ok: true, numero: r.numero });
+}
+
+// ---------- responsáveis (qualquer usuário do Histórico) ----------
+// Quem pode ser escolhido: usuários ativos do Histórico (administrador ou não).
+async function listarResponsaveis() {
+  const rows = await sql`
+    select p.user_id as id, coalesce(p.nome, split_part(u.email, '@', 1)) as nome, split_part(u.email, '@', 1) as usuario
+    from protocolo.painel_usuario p join auth.users u on u.id = p.user_id
+    where p.ativo order by nome`;
+  return json({ itens: rows });
+}
+
+// Troca a lista de responsáveis de um protocolo aberto.
+async function definirResponsaveis(req: Request, id: string, user: { email: string }) {
+  const b = await corpo(req);
+  const ids = await validarResponsaveis(b.user_ids ?? []);
+  const r = await sql.begin(async (tx) => {
+    const [p] = await tx`select numero, situacao from protocolo.protocolo where id = ${id} for update`;
+    if (!p) throw new HttpErr(404, "Protocolo não encontrado");
+    if (p.situacao !== "aberto") throw new HttpErr(409, "Só dá para atribuir em protocolo aberto");
+    await tx`delete from protocolo.responsavel where protocolo_id = ${id}`;
+    for (const uid of ids) {
+      await tx`insert into protocolo.responsavel (protocolo_id, user_id, atribuido_por) values (${id}, ${uid}, ${user.email})`;
+    }
+    const nomes = ids.length
+      ? await tx`select coalesce(pu.nome, split_part(u.email, '@', 1)) as nome from protocolo.painel_usuario pu join auth.users u on u.id = pu.user_id where pu.user_id::text in ${tx(ids)} order by 1`
+      : [];
+    await tx`insert into protocolo.evento (protocolo_id, tipo, detalhe) values (${id}, 'responsaveis', ${tx.json({ usuario: user.email, responsaveis: nomes.map((n) => n.nome) })})`;
+    return p;
+  });
+  return json({ ok: true, numero: r.numero });
+}
+
+// "Meus protocolos" no servidor: os que foram atribuídos a quem está logado (o link só sai enquanto estiver aberto).
+async function meusProtocolos(user: { id: string }) {
+  const rows = await sql`
+    select p.id, p.numero, p.tipo, p.remetente, p.destinatario, p.descricao, p.situacao, p.assinaturas_previstas,
+           p.criado_em, p.concluido_em, p.modelo_nome,
+           case when p.situacao = 'aberto' then p.token end as token,
+           (select count(*) from protocolo.assinatura a where a.protocolo_id = p.id)::int as assinaturas
+    from protocolo.responsavel r join protocolo.protocolo p on p.id = r.protocolo_id
+    where r.user_id = ${user.id}
+      and (p.situacao = 'aberto' or coalesce(p.concluido_em, p.criado_em) > now() - interval '30 days')
+    order by (p.situacao = 'aberto') desc, p.criado_em desc
+    limit 100`;
+  return json({ itens: rows });
 }
 
 // Só administrador monta modelos e apaga protocolos.
@@ -627,10 +704,13 @@ Deno.serve(async (req) => {
       const user = await usuarioPainel(req);
       if (seg.length === 2 && seg[1] === "eu" && m === "GET") return json({ email: user.email, nome: user.nome, admin: user.admin });
       if (seg.length === 2 && seg[1] === "protocolos" && m === "GET") return await listarPainel(url);
+      if (seg.length === 2 && seg[1] === "meus" && m === "GET") return await meusProtocolos(user);
+      if (seg.length === 2 && seg[1] === "responsaveis" && m === "GET") return await listarResponsaveis();
       if (seg[1] === "protocolos" && seg.length >= 3) {
         if (!UUID_RE.test(seg[2])) throw new HttpErr(404, "Protocolo não encontrado");
         if (seg.length === 3 && m === "GET") return await detalhePainel(seg[2], user);
         if (seg.length === 4 && seg[3] === "cancelar" && m === "POST") return await cancelar(req, seg[2], user);
+        if (seg.length === 4 && seg[3] === "responsaveis" && m === "POST") return await definirResponsaveis(req, seg[2], user);
         if (seg.length === 4 && seg[3] === "apagar" && m === "POST") { exigirAdmin(user); return await apagarProtocolo(req, seg[2], user); }
       }
       if (seg[1] === "usuarios") {

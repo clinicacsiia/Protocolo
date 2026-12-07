@@ -1,63 +1,17 @@
 (function () {
   const { el, dataHora, fmtTelefone, chamar } = window.CSIUtil;
   const $ = (id) => document.getElementById(id);
-  const CHAVE = "csi_protocolo_sessao";
-  const SB = window.CSI.SUPABASE_URL, KEY = window.CSI.SUPABASE_PUBLISHABLE_KEY;
 
   const ROTULO_TIPO = { entrega: "A CSI entrega", recebimento: "A CSI recebe" };
   const ROTULO_SIT = { aberto: "Aguardando assinatura", assinado: "Assinado", cancelado: "Cancelado" };
   const ROTULO_EVENTO = {
     criado: "Protocolo criado", assinado: "Assinatura registrada", concluido: "Protocolo concluído",
-    cancelado: "Protocolo cancelado", consulta_painel: "Consultado no painel",
+    cancelado: "Protocolo cancelado", consulta_painel: "Consultado no painel", responsaveis: "Responsáveis definidos",
   };
 
-  // ---------- sessão (Supabase Auth, mesmo login dos Indicadores) ----------
-  function lerSessao() { try { return JSON.parse(sessionStorage.getItem(CHAVE)); } catch (_) { return null; } }
-  function gravarSessao(s) {
-    const o = { access_token: s.access_token, refresh_token: s.refresh_token, expira: Date.now() + (s.expires_in - 30) * 1000 };
-    sessionStorage.setItem(CHAVE, JSON.stringify(o));
-    return o;
-  }
-  function sairLocal() { sessionStorage.removeItem(CHAVE); }
-
-  // Mesma regra dos Indicadores: quem digita só o usuário (ex.: "ana") entra como "ana@csi.local".
-  const DOMINIO_INTERNO = "csi.local";
-  function usuarioParaEmail(v) {
-    const u = String(v || "").trim().toLowerCase();
-    return u.includes("@") ? u : `${u}@${DOMINIO_INTERNO}`;
-  }
-  const semDominio = (e) => String(e || "").replace(/@csi\.local$/i, "");
-
-  async function authFetch(rota, corpo) {
-    let r;
-    try {
-      r = await fetch(SB + "/auth/v1/token?grant_type=" + rota, {
-        method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(corpo),
-      });
-    } catch (_) {
-      const e = new Error("Sem conexão. Verifique a internet e tente de novo.");
-      e.status = 0; throw e;
-    }
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      let msg = "Não foi possível entrar agora. Tente de novo.";
-      if (d.error_code === "user_banned" || /banned/i.test(d.msg || d.message || ""))
-        msg = "Seu pedido de acesso ainda aguarda a aprovação de um administrador.";
-      else if (r.status === 400 || r.status === 401) msg = "Usuário ou senha incorretos.";
-      else if (r.status === 429) msg = "Muitas tentativas. Aguarde um pouco e tente de novo.";
-      const e = new Error(msg);
-      e.status = r.status; throw e;
-    }
-    return d;
-  }
-
-  async function tokenValido() {
-    let s = lerSessao();
-    if (!s) return null;
-    if (Date.now() < s.expira) return s.access_token;
-    try { s = gravarSessao(await authFetch("refresh_token", { refresh_token: s.refresh_token })); return s.access_token; }
-    catch (_) { sairLocal(); return null; }
-  }
+  // ---------- sessão (Supabase Auth, mesmo login dos Indicadores; ver js/sessao.js) ----------
+  const S = window.CSISessao;
+  const lerSessao = S.ler, sairLocal = S.sair, tokenValido = S.tokenValido, semDominio = S.semDominio;
 
   async function api(metodo, caminho, corpo) {
     const t = await tokenValido();
@@ -93,10 +47,9 @@
     const c = $("erro-login"); c.hidden = true;
     const usuario = $("usuario-login").value.trim(), senha = $("senha").value;
     if (!usuario || !senha) { c.textContent = "Informe usuário e senha."; c.hidden = false; return; }
-    const email = usuarioParaEmail(usuario);
     const b = $("entrar"); b.disabled = true; b.textContent = "Entrando…";
     try {
-      gravarSessao(await authFetch("password", { email, password: senha }));
+      await S.entrar(usuario, senha);
       $("senha").value = "";
       await iniciar();
     } catch (e) {
@@ -135,7 +88,8 @@
         el("td", {}, dataHora(p.criado_em)),
         el("td", {}, p.modelo_nome || "—"),
         el("td", {}, ROTULO_TIPO[p.tipo] || p.tipo),
-        el("td", {}, `${p.remetente} → ${p.destinatario}`),
+        el("td", {}, `${p.remetente} → ${p.destinatario}`,
+          p.responsaveis && p.responsaveis.length ? el("small", { class: "ajuda sub-resp" }, "Responsável: " + p.responsaveis.join(", ")) : null),
         el("td", {}, `${p.assinaturas}/${p.assinaturas_previstas}`),
         el("td", {}, el("span", { class: "selo " + p.situacao }, ROTULO_SIT[p.situacao] || p.situacao)),
         el("td", { class: "acoes" }, admin ? el("button", { type: "button", class: "botao perigo pequeno", "aria-label": "Apagar protocolo " + p.numero,
@@ -216,6 +170,38 @@
     depois();
   }
 
+  // Quem fica responsável por colher as assinaturas: o protocolo aparece em "Meus protocolos" deles, em qualquer aparelho.
+  function blocoResponsaveis(p) {
+    const aberto = p.situacao === "aberto";
+    const atuais = new Set((p.responsaveis || []).map((r) => r.id));
+    const secao = el("section", { class: "cartao nao-imprimir" }, el("h2", {}, "Responsáveis pelas assinaturas"));
+    if (!aberto) {
+      secao.append(el("p", { class: "ajuda" }, (p.responsaveis || []).map((r) => r.nome).join(", ") || "Nenhum responsável atribuído."));
+      return secao;
+    }
+    secao.append(el("p", { class: "ajuda" }, "Quem for marcado vê este protocolo em “Meus protocolos” ao entrar com o próprio login, de qualquer aparelho, e usa o link/QR Code dele para colher as assinaturas."));
+    const lista = el("div", {}, el("p", { class: "vazio" }, "Carregando usuários…"));
+    const erro = el("div", { class: "caixa-erro", role: "alert", hidden: true });
+    const salvar = el("button", { type: "button", class: "botao", hidden: true }, "Salvar responsáveis");
+    secao.append(lista, erro, salvar);
+    api("GET", "/painel/responsaveis").then((r) => {
+      lista.replaceChildren(...r.itens.map((u) => {
+        const id = "resp-" + u.id;
+        const c = el("input", { type: "checkbox", id, value: u.id });
+        c.checked = atuais.has(u.id);
+        return el("div", { class: "marcar" }, c, el("label", { for: id }, u.nome, el("span", { class: "opc" }, "  (" + u.usuario + ")")));
+      }));
+      salvar.hidden = false;
+    }).catch((e) => { lista.replaceChildren(el("div", { class: "caixa-erro" }, e.message)); });
+    salvar.addEventListener("click", async () => {
+      erro.hidden = true; salvar.disabled = true; salvar.textContent = "Salvando…";
+      const ids = [...lista.querySelectorAll("input:checked")].map((i) => i.value);
+      try { await api("POST", `/painel/protocolos/${p.id}/responsaveis`, { user_ids: ids }); abrirDetalhe(p.id); }
+      catch (e) { erro.textContent = e.message; erro.hidden = false; salvar.disabled = false; salvar.textContent = "Salvar responsáveis"; }
+    });
+    return secao;
+  }
+
   async function abrirDetalhe(id) {
     tela("tela-detalhe");
     $("detalhe").replaceChildren(el("div", { class: "cartao vazio" }, "Carregando…"));
@@ -254,13 +240,14 @@
           p.concluido_em ? linhaDado(p.situacao === "cancelado" ? "Cancelado em" : "Concluído em", dataHora(p.concluido_em)) : null,
           linhaDado("Criado a partir do IP", p.criado_ip)),
         acoes),
+      blocoResponsaveis(p),
       p.assinaturas.length
         ? el("section", { class: "nao-imprimir" }, p.assinaturas.map((a, i) => cartaoAssinatura(a, i + 1)))
         : el("section", { class: "cartao vazio nao-imprimir" }, "Nenhuma assinatura registrada."),
       el("section", { class: "cartao nao-imprimir" },
         el("h2", {}, "Histórico"),
         el("ul", { class: "linha-tempo" }, p.eventos.map((e) => {
-          const extra = e.detalhe && (e.detalhe.motivo ? ` — ${e.detalhe.motivo}` : e.detalhe.usuario ? ` — ${e.detalhe.usuario}` : e.detalhe.n ? ` (${e.detalhe.n} de ${e.detalhe.de})` : "");
+          const extra = e.detalhe && (e.detalhe.responsaveis ? ` — ${e.detalhe.responsaveis.join(", ") || "nenhum"} (por ${e.detalhe.usuario})` : e.detalhe.motivo ? ` — ${e.detalhe.motivo}` : e.detalhe.usuario ? ` — ${e.detalhe.usuario}` : e.detalhe.n ? ` (${e.detalhe.n} de ${e.detalhe.de})` : "");
           return el("li", {}, (ROTULO_EVENTO[e.tipo] || e.tipo) + (extra || ""), " ", el("small", {}, dataHora(e.criado_em)));
         }))));
   }
