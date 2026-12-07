@@ -5,23 +5,25 @@
 
   const ROTULO_TIPO = { entrega: "A CSI entrega", recebimento: "A CSI recebe" };
   const ROTULO_SIT = { aberto: "Aguardando assinatura", assinado: "Assinado", cancelado: "Cancelado", indisponivel: "Indisponível" };
+  const S = window.CSISessao;
   const link = (token) => new URL("p.html#" + token, location.href).href;
 
   let sincronizando = false;
 
   function aviso(msg) { const c = $("aviso"); c.textContent = msg || ""; c.hidden = !msg; }
 
-  function cartao(x) {
+  function cartao(x, atribuido) {
     const aberto = x.situacao === "aberto";
     const barra = el("div", { class: "progresso", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": x.assinaturas_previstas, "aria-valuenow": x.assinaturas });
     const i = el("i"); i.style.width = Math.min(100, Math.round((x.assinaturas / x.assinaturas_previstas) * 100)) + "%"; barra.append(i);
     const botoes = el("div", { class: "botoes" },
-      el("a", { class: "botao" + (aberto ? "" : " sec") + " pequeno", href: "p.html#" + x.token }, aberto ? "Abrir / assinar" : "Ver"),
+      // Protocolo encerrado não tem mais link de assinatura: o atribuído abre no Histórico.
+      el("a", { class: "botao" + (aberto ? "" : " sec") + " pequeno", href: x.token ? "p.html#" + x.token : "painel.html#/" + x.id }, aberto ? "Abrir / assinar" : "Ver"),
       aberto ? el("button", { type: "button", class: "botao sec pequeno", onclick: async (ev) => {
         try { await navigator.clipboard.writeText(link(x.token)); ev.target.textContent = "Link copiado"; }
         catch (_) { window.prompt("Copie o link:", link(x.token)); }
       } }, "Copiar link") : null,
-      el("button", { type: "button", class: "botao perigo pequeno", onclick: () => {
+      atribuido ? null : el("button", { type: "button", class: "botao perigo pequeno", onclick: () => {
         const txt = aberto
           ? "Tirar este protocolo da lista? Ele continua aguardando assinatura no livro da CSI."
           : "Apagar esta cópia do celular?";
@@ -55,7 +57,44 @@
     $("encerrados").replaceChildren(...encerrados.map(cartao));
   }
 
+  // ---------- atribuídos a mim (servidor; exige login) ----------
+  function formLogin(msg) {
+    $("form-login-meus").hidden = false; $("sair-meus").hidden = true;
+    $("atribuidos").replaceChildren(); $("n-atribuidos").textContent = "0";
+    $("ajuda-atribuidos").hidden = false;
+    const c = $("erro-login-meus"); c.textContent = msg || ""; c.hidden = !msg;
+  }
+
+  async function carregarAtribuidos() {
+    const t = await S.tokenValido();
+    if (!t) { formLogin(""); return; }
+    try {
+      const r = await chamar("GET", "/painel/meus", undefined, t);
+      $("form-login-meus").hidden = true; $("sair-meus").hidden = false;
+      $("n-atribuidos").textContent = r.itens.filter((x) => x.situacao === "aberto").length;
+      $("ajuda-atribuidos").hidden = !!r.itens.length;
+      $("ajuda-atribuidos").textContent = "Nenhum protocolo atribuído a você no momento.";
+      $("atribuidos").replaceChildren(...r.itens.map((x) => cartao(x, true)));
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) { S.sair(); formLogin(e.status === 403 ? e.message : "Sua sessão expirou. Entre novamente."); }
+      else aviso(e.message);
+    }
+  }
+
+  $("form-login-meus").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const c = $("erro-login-meus"); c.hidden = true;
+    const u = $("meus-usuario").value.trim(), senha = $("meus-senha").value;
+    if (!u || !senha) { c.textContent = "Informe usuário e senha."; c.hidden = false; return; }
+    const b = $("meus-entrar"); b.disabled = true; b.textContent = "Entrando…";
+    try { await S.entrar(u, senha); $("meus-senha").value = ""; await carregarAtribuidos(); }
+    catch (e) { c.textContent = e.message; c.hidden = false; }
+    finally { b.disabled = false; b.textContent = "Entrar"; }
+  });
+  $("sair-meus").addEventListener("click", () => { S.sair(); $("ajuda-atribuidos").textContent = "Entre com seu usuário para ver os protocolos que foram atribuídos a você, em qualquer aparelho."; formLogin(""); });
+
   async function sincronizar() {
+    carregarAtribuidos();
     if (sincronizando) return;
     const tokens = M.ler().filter((x) => x.situacao === "aberto").map((x) => x.token);
     if (!tokens.length) { desenhar(); return; }

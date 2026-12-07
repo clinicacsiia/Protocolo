@@ -257,3 +257,6 @@ input[aria-invalid="true"] { border-color: var(--erro); }
 .folha.previa { display: block; zoom: .42; box-shadow: 0 2px 10px rgba(0, 0, 0, .2); width: 210mm; margin: 0 auto; }
 @media (min-width: 900px) { .folha.previa { zoom: .7; } }
 .marcar input[type=checkbox] { flex: none; }
+
+/* Responsáveis pelas assinaturas */
+.sub-resp { display: block; margin-top: .15rem; }

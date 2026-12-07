@@ -32,9 +32,31 @@
   <main>
     <div id="aviso" class="caixa-info" role="status" hidden></div>
 
+    <!-- Protocolos que a equipe atribuiu ao meu login (valem em qualquer aparelho) -->
+    <section class="cartao" id="bloco-atribuidos">
+      <div class="cabeca-lista">
+        <h1>Atribuídos a mim <span class="contador" id="n-atribuidos">0</span></h1>
+        <button type="button" class="botao sec pequeno" id="sair-meus" hidden>Sair</button>
+      </div>
+      <p class="ajuda" id="ajuda-atribuidos">Entre com seu usuário para ver os protocolos que foram atribuídos a você, em qualquer aparelho.</p>
+      <form id="form-login-meus" novalidate hidden>
+        <div class="campo">
+          <label for="meus-usuario">Usuário</label>
+          <input type="text" id="meus-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="seu usuário" maxlength="120">
+        </div>
+        <div class="campo">
+          <label for="meus-senha">Senha</label>
+          <input type="password" id="meus-senha" autocomplete="current-password">
+        </div>
+        <div id="erro-login-meus" class="caixa-erro" role="alert" hidden></div>
+        <button class="botao cheio" id="meus-entrar" type="submit">Entrar</button>
+      </form>
+      <div id="atribuidos"></div>
+    </section>
+
     <section class="cartao">
       <div class="cabeca-lista">
-        <h1>Aguardando assinatura <span class="contador" id="n-abertos">0</span></h1>
+        <h1>Criados neste celular <span class="contador" id="n-abertos">0</span></h1>
         <button type="button" class="botao sec pequeno" id="atualizar">Atualizar</button>
       </div>
       <p class="ajuda" id="atualizado">Esta lista fica guardada só neste celular.</p>
@@ -59,6 +81,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/sessao.js"></script>
   <script src="js/meus-local.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/meus.js"></script>

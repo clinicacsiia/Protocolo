@@ -52,6 +52,13 @@
           <p class="ajuda">O protocolo fecha sozinho quando a última assinatura for registrada.</p>
         </div>
 
+        <!-- Só aparece para quem está logado no Histórico -->
+        <fieldset class="quadro-form" id="bloco-resp" hidden>
+          <legend>Atribuir a (opcional)</legend>
+          <p class="ajuda">Quem for marcado vê este protocolo em “Meus protocolos” ao entrar com o próprio login, de qualquer aparelho, para colher as assinaturas.</p>
+          <div id="resp-lista"></div>
+        </fieldset>
+
         <div class="isca" aria-hidden="true">
           <label for="site">Não preencha</label>
           <input type="text" id="site" tabindex="-1" autocomplete="off">
@@ -65,6 +72,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/comum.js"></script>
+  <script src="js/sessao.js"></script>
   <script src="js/modelo.js"></script>
   <script src="js/meus-local.js"></script>
   <script src="js/menu.js"></script>

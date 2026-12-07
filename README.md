@@ -10,6 +10,15 @@ Livro de protocolo de correspondência da CSI. Quem entrega ou recebe algo assin
 - **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data, modelo e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
 - **Administrador** (coluna `admin` em `protocolo.painel_usuario`): no Histórico aparecem as abas **Modelos** (montar/editar/duplicar/apagar modelos, com prévia da folha), **Usuários** (cadastrar login, liberar/desativar acesso, tornar admin, nova senha) e o botão **Apagar** protocolo.
 
+## Responsáveis (atribuir protocolo a um usuário)
+
+Qualquer usuário do Histórico (administrador ou não) pode ser **responsável** por um protocolo, para colher as assinaturas dele.
+
+- **Atribuir**: no detalhe do protocolo (Histórico), bloco *Responsáveis pelas assinaturas* (marcar usuários e salvar), ou já na criação em *Novo protocolo*, onde o campo *Atribuir a* aparece para quem está logado. Só em protocolo aberto; qualquer usuário do Histórico pode atribuir.
+- **Ver**: em *Meus protocolos*, bloco *Atribuídos a mim*: entrar com o próprio usuário e senha mostra os protocolos atribuídos, em qualquer aparelho. Abertos trazem o botão *Abrir / assinar* (link e QR Code); encerrados ficam 30 dias na lista e abrem no Histórico.
+- A atribuição é só organização: quem assina continua informando nome, CPF e assinatura (a assinatura não é feita "em nome" do usuário).
+- Banco: tabela `protocolo.responsavel` (migração `20261207180000_protocolo_responsaveis.sql`). Rotas: `GET /painel/responsaveis`, `GET /painel/meus`, `POST /painel/protocolos/:id/responsaveis`.
+
 ## Modelos
 
 Um modelo (`protocolo.modelo`, JSON em `config`, normalizado por `js/modelo.js` e pela API) define: título impresso, se pede assunto, rótulos dos quadros Remetente/Destinatário (campo vazio = não pede), colunas da tabela de itens (título vazio = esconde a coluna; ou esconde a tabela toda), observações, **declaração** (texto da folha e da tela de assinatura; aceita `**negrito**`), bloco "Entregue por" e nº de assinaturas padrão. É aqui que entrarão futuramente os **termos de ciência** da clínica (um modelo com a declaração/termo e sem itens).
