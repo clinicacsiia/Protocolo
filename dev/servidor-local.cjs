@@ -1,4 +1,4 @@
-// SOMENTE PARA TESTE LOCAL. Serve a pasta public/ com as mesmas regras do vercel.json
+// SOMENTE PARA TESTE LOCAL. Serve a raiz do repositório como o GitHub Pages (dentro de /Protocolo/, sem rotas especiais)
 // e simula a API (/__api) e o login (/__sb) em memória. Não é usado em produção.
 // Uso: node dev/servidor-local.cjs [porta]
 const http = require("http");
@@ -7,9 +7,8 @@ const path = require("path");
 const crypto = require("crypto");
 
 const PORTA = Number(process.argv[2] || 5177);
-const RAIZ = path.join(__dirname, "..", "public");
-const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"));
-const CABECALHOS = Object.fromEntries(vercel.headers[0].headers.map((h) => [h.key, h.value]));
+const RAIZ = path.join(__dirname, "..");
+const BASE = "/Protocolo"; // o Pages de um repositório publica nesta subpasta
 const TIPOS = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png" };
 
 // ----- API simulada (mesmo contrato da Edge Function) -----
@@ -90,16 +89,16 @@ http.createServer(async (req, res) => {
       return enviar(res, 200, { access_token: "token-teste", refresh_token: "r", expires_in: 3600 });
     return enviar(res, 400, { error: "invalid_grant" });
   }
-  let arq = url.pathname;
-  if (/^\/p\/[0-9a-f]{36}\/?$/.test(arq)) arq = "/p.html";
-  else if (arq === "/painel") arq = "/painel.html";
-  else if (arq === "/") arq = "/index.html";
+  if (url.pathname === "/") { res.writeHead(302, { Location: BASE + "/" }); return res.end(); }
+  if (!url.pathname.startsWith(BASE + "/")) { res.writeHead(404); return res.end("não encontrado"); }
+  let arq = url.pathname.slice(BASE.length);
+  if (arq === "/") arq = "/index.html";
   if (arq === "/js/config.js") {
-    res.writeHead(200, { "Content-Type": TIPOS[".js"], ...CABECALHOS });
+    res.writeHead(200, { "Content-Type": TIPOS[".js"] });
     return res.end(`window.CSI={API:location.origin+"/__api",SUPABASE_URL:location.origin+"/__sb",SUPABASE_PUBLISHABLE_KEY:"teste"};`);
   }
   const f = path.join(RAIZ, path.normalize(arq));
   if (!f.startsWith(RAIZ) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end("não encontrado"); }
-  res.writeHead(200, { "Content-Type": TIPOS[path.extname(f)] || "application/octet-stream", ...CABECALHOS });
+  res.writeHead(200, { "Content-Type": TIPOS[path.extname(f)] || "application/octet-stream" });
   fs.createReadStream(f).pipe(res);
-}).listen(PORTA, () => console.log("http://localhost:" + PORTA));
+}).listen(PORTA, () => console.log("http://localhost:" + PORTA + BASE + "/"));

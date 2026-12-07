@@ -46,7 +46,8 @@
     b.disabled = true; b.textContent = "Criando…";
     try {
       const r = await chamar("POST", "/protocolos", dados);
-      location.href = "/p/" + r.token + "?novo=1";
+      try { sessionStorage.setItem("csi_novo", r.token); } catch (_) { /* sem aviso de "novo" */ }
+      location.href = "p.html#" + r.token;
     } catch (e) {
       erro(e.message);
       b.disabled = false; b.textContent = "Criar protocolo";

@@ -5,20 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b4ea2">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://syhcvonwthtqalpjcmtj.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Painel — CSI Protocolo</title>
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <header class="topo">
     <div class="dentro">
-      <a class="marca" href="/painel">
+      <a class="marca" href="painel.html">
         <span class="logo">CSI</span>
         <span class="nome">Protocolo<span class="sub">Painel · histórico</span></span>
       </a>
       <span class="espaco"></span>
       <span class="usuario" id="usuario"></span>
-      <a class="botao no-topo" href="/" id="novo" hidden>Novo protocolo</a>
+      <a class="botao no-topo" href="./" id="novo" hidden>Novo protocolo</a>
       <button class="botao no-topo" id="sair" type="button" hidden>Sair</button>
     </div>
   </header>
@@ -99,8 +100,8 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/comum.js"></script>
-  <script src="/js/painel.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/comum.js"></script>
+  <script src="js/painel.js"></script>
 </body>
 </html>

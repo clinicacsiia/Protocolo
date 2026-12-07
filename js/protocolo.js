@@ -2,8 +2,9 @@
   const { el, dataHora, mascaraCpf, mascaraTelefone, cpfValido, dispositivo, chamar } = window.CSIUtil;
   const $ = (id) => document.getElementById(id);
 
-  const token = (location.pathname.match(/\/p\/([0-9a-f]{36})\/?$/) || [])[1];
-  const link = location.origin + "/p/" + token;
+  // O token vai no fragmento (#): ele não é enviado ao servidor do site nem vaza no "referer".
+  const token = (location.hash.match(/^#([0-9a-f]{36})$/) || [])[1];
+  const link = location.origin + location.pathname + "#" + token;
   let proto = null, pad = null, enviando = false;
 
   function mostrarFalha(msg) {
@@ -66,10 +67,9 @@
     atualizarBlocos();
     if (primeira) {
       renderQr();
-      if (new URLSearchParams(location.search).get("novo") === "1") {
-        $("aviso-novo").hidden = false;
-        history.replaceState(null, "", location.pathname);
-      }
+      let novo = null;
+      try { novo = sessionStorage.getItem("csi_novo"); sessionStorage.removeItem("csi_novo"); } catch (_) { /* ignora */ }
+      if (novo === token) $("aviso-novo").hidden = false;
     }
   }
 
@@ -173,6 +173,7 @@
     $("imprimir").addEventListener("click", () => window.print());
   }
 
+  window.addEventListener("hashchange", () => location.reload());
   if (!token) { mostrarFalha("O endereço do protocolo está incompleto."); return; }
   iniciarForm();
   iniciarBotoes();

@@ -172,7 +172,7 @@
     const acoes = el("div", { class: "botoes nao-imprimir" },
       el("button", { type: "button", class: "botao sec", onclick: () => window.print() }, "Imprimir comprovante"));
     if (p.situacao === "aberto") {
-      if (p.token) acoes.append(el("a", { class: "botao sec", href: "/p/" + p.token }, "Abrir link de assinatura"));
+      if (p.token) acoes.append(el("a", { class: "botao sec", href: "p.html#" + p.token }, "Abrir link de assinatura"));
       acoes.append(el("button", { type: "button", class: "botao perigo", onclick: async () => {
         const motivo = window.prompt("Por que este protocolo será cancelado? (obrigatório)");
         if (!motivo || motivo.trim().length < 3) return;

@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b4ea2">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://syhcvonwthtqalpjcmtj.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title>Protocolo — CSI Protocolo</title>
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <header class="topo">
     <div class="dentro">
-      <a class="marca" href="/">
+      <a class="marca" href="./">
         <span class="logo">CSI</span>
         <span class="nome">Protocolo<span class="sub">Livro de correspondência</span></span>
       </a>
       <span class="espaco"></span>
-      <a class="botao no-topo" href="/">Novo protocolo</a>
+      <a class="botao no-topo" href="./">Novo protocolo</a>
     </div>
   </header>
 
@@ -26,7 +27,7 @@
     <div id="falha" class="cartao" hidden>
       <h1>Protocolo não encontrado</h1>
       <p id="falha-msg">Confira se o link ou o QR Code está completo.</p>
-      <a class="botao sec" href="/">Criar um novo protocolo</a>
+      <a class="botao sec" href="./">Criar um novo protocolo</a>
     </div>
 
     <div id="conteudo" hidden>
@@ -117,10 +118,10 @@
     Os dados deste protocolo ficam guardados no livro de protocolo da CSI.
   </footer>
 
-  <script src="/js/config.js"></script>
-  <script src="/vendor/qrcode.js"></script>
-  <script src="/js/comum.js"></script>
-  <script src="/js/assinatura.js"></script>
-  <script src="/js/protocolo.js"></script>
+  <script src="js/config.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/comum.js"></script>
+  <script src="js/assinatura.js"></script>
+  <script src="js/protocolo.js"></script>
 </body>
 </html>
