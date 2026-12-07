@@ -16,13 +16,6 @@
   document.querySelectorAll("input[name=tipo]").forEach((r) => r.addEventListener("change", sugerir));
   sugerir();
 
-  // Atalho no topo com a quantidade de protocolos ainda aguardando assinatura neste celular.
-  const abertos = window.CSIMeus.quantosAbertos();
-  if (abertos) {
-    const e = document.createElement("span"); e.className = "contador"; e.textContent = String(abertos);
-    $("meus").append(e);
-  }
-
   function erro(msg) {
     const c = $("erro");
     c.textContent = msg || "";

@@ -4,9 +4,10 @@ Livro de protocolo de correspondência da CSI. Quem entrega ou recebe algo assin
 
 ## Como funciona
 
-- **Criar protocolo** (`index.html`): sem login. A CSI entrega algo, ou alguém traz algo para a CSI.
+- **Início** (`index.html`): três botões — Novo protocolo, Meus protocolos e Histórico. Um menu com os mesmos atalhos aparece no topo de todas as telas.
+- **Criar protocolo** (`novo.html`): sem login. A CSI entrega algo, ou alguém traz algo para a CSI.
 - **Assinar** (`p.html#<token>`): sem login. Nome completo, CPF, telefone (opcional) e assinatura com o dedo. Cada protocolo tem um **QR Code** que abre essa página em outro celular. Um protocolo pode ter de 1 a 20 assinaturas e fecha sozinho quando a última é colhida.
-- **Painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
+- **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
 
 ## Onde ficam os dados
 
@@ -26,7 +27,7 @@ Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerra
 ## Estrutura
 
 ```
-index.html, p.html, painel.html   telas (HTML/CSS/JS puro, sem build)
+index.html (início), novo.html, meus.html, p.html, painel.html   telas (HTML/CSS/JS puro, sem build)
 css/ js/ vendor/                  estilos, scripts e gerador de QR Code
 supabase/functions/protocolo-api/index.ts   API (Edge Function, Deno)
 dev/servidor-local.cjs            servidor de teste local com API simulada (não faz parte do site)

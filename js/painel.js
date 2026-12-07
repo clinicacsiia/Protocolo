@@ -73,7 +73,7 @@
   function tela(qual) {
     for (const id of ["tela-login", "tela-lista", "tela-detalhe"]) $(id).hidden = id !== qual;
     const logado = qual !== "tela-login";
-    $("sair").hidden = !logado; $("novo").hidden = !logado;
+    $("sair").hidden = !logado;
     if (!logado) $("usuario").textContent = "";
   }
   function irLogin(msg) {

@@ -18,17 +18,23 @@
         <span class="nome">Protocolo<span class="sub">Livro de correspondência</span></span>
       </a>
       <span class="espaco"></span>
-      <a class="botao no-topo" href="meus.html">Meus protocolos</a>
-      <a class="botao no-topo" href="./">Novo</a>
     </div>
   </header>
+  <nav class="menu" aria-label="Menu principal">
+    <div class="dentro">
+      <a href="./" data-menu="inicio">Início</a>
+      <a href="novo.html" data-menu="novo">Novo protocolo</a>
+      <a href="meus.html" data-menu="meus">Meus protocolos</a>
+      <a href="painel.html" data-menu="historico">Histórico</a>
+    </div>
+  </nav>
 
   <main>
     <div id="carregando" class="cartao vazio">Carregando protocolo…</div>
     <div id="falha" class="cartao" hidden>
       <h1>Protocolo não encontrado</h1>
       <p id="falha-msg">Confira se o link ou o QR Code está completo.</p>
-      <a class="botao sec" href="./">Criar um novo protocolo</a>
+      <a class="botao sec" href="novo.html">Criar um novo protocolo</a>
     </div>
 
     <div id="conteudo" hidden>
@@ -126,6 +132,7 @@
   <script src="vendor/qrcode.js"></script>
   <script src="js/comum.js"></script>
   <script src="js/meus-local.js"></script>
+  <script src="js/menu.js"></script>
   <script src="js/assinatura.js"></script>
   <script src="js/protocolo.js"></script>
 </body>
