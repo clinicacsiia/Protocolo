@@ -6,8 +6,8 @@ Livro de protocolo de correspondência da CSI. Quem entrega ou recebe algo assin
 
 - **Início** (`index.html`): três botões — Novo protocolo, Meus protocolos e Histórico. Um menu com os mesmos atalhos aparece no topo de todas as telas.
 - **Criar protocolo** (`novo.html`): sem login. Escolhe-se o **modelo** (Correspondência, Material, Aviso…) e os campos seguem a folha impressa: assunto, remetente e destinatário (empresa + responsável), tabela de itens (descrição, nº de série, complemento, quantidade), observações e nº de assinaturas. A CSI entrega algo, ou alguém traz algo para a CSI.
-- **Assinar** (`p.html#<token>`): sem login. Nome completo, CPF, telefone (opcional) e assinatura com o dedo. Cada protocolo tem um **QR Code** que abre essa página em outro celular. Um protocolo pode ter de 1 a 20 assinaturas e fecha sozinho quando a última é colhida.
-- **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, CPF, data, modelo e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
+- **Assinar** (`p.html#<token>`): sem login. Em duas telas: primeiro nome completo, telefone (opcional) e aceite; depois, em uma **tela separada**, a assinatura com o dedo. Não pede CPF. Cada protocolo tem um **QR Code** que abre essa página em outro celular. Um protocolo pode ter de 1 a 20 assinaturas e fecha sozinho quando a última é colhida.
+- **Histórico / painel** (`painel.html`): login e senha **dos Indicadores** (Supabase Auth). Busca por número, nome, data, modelo e situação; mostra a assinatura, os dados de rastreio (data/hora do servidor, IP, aparelho, localização se autorizada) e imprime o comprovante.
 - **Administrador** (coluna `admin` em `protocolo.painel_usuario`): no Histórico aparecem as abas **Modelos** (montar/editar/duplicar/apagar modelos, com prévia da folha), **Usuários** (cadastrar login, liberar/desativar acesso, tornar admin, nova senha) e o botão **Apagar** protocolo.
 
 ## Responsáveis (atribuir protocolo a um usuário)
@@ -16,7 +16,7 @@ Qualquer usuário do Histórico (administrador ou não) pode ser **responsável*
 
 - **Atribuir**: no detalhe do protocolo (Histórico), bloco *Responsáveis pelas assinaturas* (marcar usuários e salvar), ou já na criação em *Novo protocolo*, onde o campo *Atribuir a* aparece para quem está logado. Só em protocolo aberto; qualquer usuário do Histórico pode atribuir.
 - **Ver**: em *Meus protocolos*, bloco *Atribuídos a mim*: entrar com o próprio usuário e senha mostra os protocolos atribuídos, em qualquer aparelho. Abertos trazem o botão *Abrir / assinar* (link e QR Code); encerrados ficam 30 dias na lista e abrem no Histórico.
-- A atribuição é só organização: quem assina continua informando nome, CPF e assinatura (a assinatura não é feita "em nome" do usuário).
+- A atribuição é só organização: quem assina continua informando nome e assinatura (a assinatura não é feita "em nome" do usuário).
 - Banco: tabela `protocolo.responsavel` (migração `20261207180000_protocolo_responsaveis.sql`). Rotas: `GET /painel/responsaveis`, `GET /painel/meus`, `POST /painel/protocolos/:id/responsaveis`.
 
 ## Modelos
@@ -34,7 +34,7 @@ Só o administrador, pelo Histórico (lista ou detalhe), com confirmação e mot
 O botão **Imprimir comprovante** (na tela do protocolo e no painel) imprime a folha **Protocolo** em A4, no modelo "Protocolo em branco CSI": logo, Assunto/Nº, quadros Remetente e Destinatário, tabela de Itens, Observações, declaração de recebimento, **Entregue por / Recebido por** e rodapé com 1ª/2ª via.
 
 - Preenchida com os dados do protocolo: o *assunto* vem do tipo (entrega/recebimento), cada linha da descrição vira um item e o endereço vai em Observações. Campos que o sistema não colhe (responsável do remetente, nº de série, complemento, quantidade, "Entregue por") ficam em branco para preencher à mão.
-- **Depois de assinado**, cada pessoa aparece em *Recebido por* com nome, **assinatura desenhada**, data e (no painel) CPF mascarado. Mais de uma assinatura segue em folhas de continuação.
+- **Depois de assinado**, cada pessoa aparece em *Recebido por* com nome, **assinatura desenhada**, data. Mais de uma assinatura segue em folhas de continuação.
 - A imagem da assinatura só sai do servidor para o **painel** (com login). Na tela pública do protocolo, a folha mostra a assinatura de quem assinou *naquele aparelho, naquela sessão*; as demais saem com nome e data. Para a folha completa de qualquer protocolo, imprima pelo Histórico.
 - Imprimindo pelo painel, uma última folha traz o **registro eletrônico** de cada assinatura (hora do servidor, IP, aparelho, localização e impressão digital).
 - Arquivos: `js/folha.js` (monta a folha a partir do modelo), `css/folha.css` (layout e cores do PDF de referência), `img/logo-csi.png`.
@@ -47,14 +47,14 @@ O schema **não é exposto** na API pública: `anon` e `authenticated` não têm
 | Tabela | Conteúdo |
 |---|---|
 | `protocolo` | Correspondência, número (`2026-000001`), token secreto do link/QR, situação |
-| `assinatura` | Nome, CPF (cifrado + hash + mascarado), telefone, imagem da assinatura, hora do servidor, IP, aparelho, localização, hash de integridade. **Imutável** |
+| `assinatura` | Nome, telefone, imagem da assinatura, hora do servidor, IP, aparelho, localização, hash de integridade. Registros antigos ainda guardam o CPF (cifrado + hash + mascarado); os novos não. **Imutável** |
 | `evento` | Histórico (criado, assinado, concluído, cancelado, consulta no painel). Imutável |
 | `painel_usuario` | Quem pode abrir o painel e quem é administrador |
 | `modelo` | Modelos de protocolo (campos e folha) |
 | `exclusao` | Rastro dos protocolos apagados (sem dados pessoais). Imutável |
 | `limite` | Contador de requisições por IP (anti-abuso) |
 
-Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerrado não muda; protocolo só é apagado pela função do administrador (com rastro); o mesmo CPF não assina duas vezes o mesmo protocolo.
+Regras no banco: assinatura não pode ser editada nem apagada; protocolo encerrado não muda; protocolo só é apagado pela função do administrador (com rastro).
 
 ## Estrutura
 
@@ -70,7 +70,7 @@ O site é publicado pelo **GitHub Pages** (*Settings → Pages → Deploy from a
 
 ## Configuração
 
-1. **Segredo da API** (obrigatório para assinar): no Supabase, *Edge Functions → Secrets*, crie `PROTOCOLO_SEGREDO` com um texto aleatório longo (mínimo 24 caracteres; ex.: `openssl rand -base64 32`). Ele protege o CPF cifrado e o hash usado na busca por CPF. **Guarde uma cópia em local seguro: se for perdido ou trocado, os CPFs já gravados não poderão mais ser lidos nem buscados.**
+1. **Segredo da API** (obrigatório para assinar): no Supabase, *Edge Functions → Secrets*, crie `PROTOCOLO_SEGREDO` com um texto aleatório longo (mínimo 24 caracteres; ex.: `openssl rand -base64 32`). Usado só para ler/buscar CPFs de assinaturas antigas (a assinatura nova não coleta CPF). Guarde uma cópia em local seguro: se for perdido ou trocado, esses CPFs antigos deixam de ser lidos e buscados.
 2. **Painel**: o administrador cadastra e libera usuários na aba **Usuários** do Histórico (ou insira o `id` do usuário em `protocolo.painel_usuario`). Para o primeiro administrador: `update protocolo.painel_usuario set admin = true where user_id = '…'`.
 3. **Site**: já sai pelo GitHub Pages ao enviar para a branch publicada. Os endereços do Supabase estão em `js/config.js` (são públicos).
 4. **Cores/logo**: as cores ficam nas variáveis do topo de `css/app.css`.

@@ -144,6 +144,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 
 .assinatura-area { border: 2px dashed var(--azul-medio); border-radius: 12px; background: var(--branco); position: relative; }
 .assinatura-area canvas { display: block; width: 100%; height: auto; aspect-ratio: 12 / 5; touch-action: none; border-radius: 10px; cursor: crosshair; }
+.assinatura-area.grande canvas { aspect-ratio: 3 / 2; }
+@media (orientation: landscape) and (max-height: 520px) { .assinatura-area.grande canvas { aspect-ratio: 3 / 1; } }
 .assinatura-area .dica { position: absolute; inset: 0; display: grid; place-items: center; color: #9bb3d1; pointer-events: none; font-size: .95rem; }
 .assinatura-area .linha-base { position: absolute; left: 6%; right: 6%; bottom: 38px; border-bottom: 1px solid var(--borda); pointer-events: none; }
 .assinatura-barra { display: flex; justify-content: space-between; align-items: center; margin-top: .4rem; }

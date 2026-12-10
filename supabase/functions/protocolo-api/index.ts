@@ -74,14 +74,6 @@ function keys() {
   })();
   return keysP;
 }
-async function cifrar(texto: string) {
-  const { aes } = await keys();
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, enc.encode(texto)));
-  const out = new Uint8Array(iv.length + ct.length);
-  out.set(iv); out.set(ct, iv.length);
-  return toB64(out);
-}
 async function hashCpf(cpf: string) {
   const { hmac } = await keys();
   return toHex(await crypto.subtle.sign("HMAC", hmac, enc.encode(cpf)));
@@ -90,17 +82,6 @@ async function hashCpf(cpf: string) {
 function soDigitos(s: unknown) {
   return String(s ?? "").replace(/\D/g, "");
 }
-function cpfValido(c: string) {
-  if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
-  for (const t of [9, 10]) {
-    let soma = 0;
-    for (let i = 0; i < t; i++) soma += Number(c[i]) * (t + 1 - i);
-    const d = ((soma * 10) % 11) % 10;
-    if (d !== Number(c[t])) return false;
-  }
-  return true;
-}
-const mascara = (c: string) => `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**`;
 
 function texto(v: unknown, max: number, obrigatorio: boolean, campo: string): string | null {
   const s = typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
@@ -230,11 +211,11 @@ function pngOk(s: unknown): s is string {
 
 // Registro canônico usado para a impressão digital (hash) da assinatura.
 async function hashRegistro(r: {
-  numero: string; nome: string; cpf_hash: string; telefone: string | null; png: string;
+  numero: string; nome: string; cpf_hash?: string | null; telefone: string | null; png: string;
   assinado_em: Date; ip: string | null; dispositivo: unknown; localizacao: unknown;
 }) {
   return await sha256(stable({
-    numero: r.numero, nome: r.nome, cpf_hash: r.cpf_hash, telefone: r.telefone ?? "",
+    numero: r.numero, nome: r.nome, ...(r.cpf_hash ? { cpf_hash: r.cpf_hash } : {}), telefone: r.telefone ?? "",
     png_sha256: await sha256(r.png), assinado_em: r.assinado_em.toISOString(), ip: r.ip ?? "",
     dispositivo: r.dispositivo ?? null, localizacao: r.localizacao ?? null, consentimento: true,
   }));
@@ -393,8 +374,6 @@ async function assinar(req: Request, token: string) {
   if (b.site) throw new HttpErr(400, "Dados inválidos");
   const nome = texto(b.nome, 200, true, "Nome completo")!;
   if (nome.length < 5 || !nome.includes(" ")) throw new HttpErr(400, "Informe o nome completo");
-  const cpf = soDigitos(b.cpf);
-  if (!cpfValido(cpf)) throw new HttpErr(400, "CPF inválido");
   let telefone: string | null = null;
   if (b.telefone) {
     telefone = soDigitos(b.telefone);
@@ -405,30 +384,23 @@ async function assinar(req: Request, token: string) {
   const png: string = b.assinatura_png;
   const disp = dispositivo(req, b.dispositivo);
   const loc = localizacao(b.localizacao);
-  const cpf_hash = await hashCpf(cpf);
-  const cpf_cifrado = await cifrar(cpf);
 
-  try {
-    const r = await sql.begin(async (tx) => {
-      const [p] = await tx`select id, numero, situacao from protocolo.protocolo where token = ${token} for update`;
-      if (!p) throw new HttpErr(404, "Protocolo não encontrado");
-      if (p.situacao !== "aberto") throw new HttpErr(409, "Este protocolo já foi encerrado");
-      const [{ t }] = await tx`select date_trunc('milliseconds', now()) as t`;
-      const assinado_em = new Date(t);
-      const hash = await hashRegistro({ numero: p.numero, nome, cpf_hash, telefone, png, assinado_em, ip, dispositivo: disp, localizacao: loc });
-      await tx`
-        insert into protocolo.assinatura (protocolo_id, nome, cpf_cifrado, cpf_hash, cpf_mascarado, telefone, assinatura_png, assinado_em, ip, dispositivo, localizacao, consentimento, hash_registro)
-        values (${p.id}, ${nome}, ${cpf_cifrado}, ${cpf_hash}, ${mascara(cpf)}, ${telefone}, ${png}, ${assinado_em}, ${ip}, ${tx.json(disp)}, ${loc ? tx.json(loc) : null}, true, ${hash})`;
-      const [s] = await tx`
-        select situacao, assinaturas_previstas, (select count(*) from protocolo.assinatura where protocolo_id = ${p.id})::int as qtd
-        from protocolo.protocolo where id = ${p.id}`;
-      return { numero: p.numero, situacao: s.situacao, previstas: s.assinaturas_previstas, qtd: s.qtd, assinado_em, hash };
-    });
-    return json({ ok: true, numero: r.numero, situacao: r.situacao, assinaturas: r.qtd, previstas: r.previstas, assinado_em: r.assinado_em, hash: r.hash }, 201);
-  } catch (e) {
-    if ((e as { code?: string }).code === "23505") throw new HttpErr(409, "Este CPF já assinou este protocolo");
-    throw e;
-  }
+  const r = await sql.begin(async (tx) => {
+    const [p] = await tx`select id, numero, situacao from protocolo.protocolo where token = ${token} for update`;
+    if (!p) throw new HttpErr(404, "Protocolo não encontrado");
+    if (p.situacao !== "aberto") throw new HttpErr(409, "Este protocolo já foi encerrado");
+    const [{ t }] = await tx`select date_trunc('milliseconds', now()) as t`;
+    const assinado_em = new Date(t);
+    const hash = await hashRegistro({ numero: p.numero, nome, telefone, png, assinado_em, ip, dispositivo: disp, localizacao: loc });
+    await tx`
+      insert into protocolo.assinatura (protocolo_id, nome, telefone, assinatura_png, assinado_em, ip, dispositivo, localizacao, consentimento, hash_registro)
+      values (${p.id}, ${nome}, ${telefone}, ${png}, ${assinado_em}, ${ip}, ${tx.json(disp)}, ${loc ? tx.json(loc) : null}, true, ${hash})`;
+    const [s] = await tx`
+      select situacao, assinaturas_previstas, (select count(*) from protocolo.assinatura where protocolo_id = ${p.id})::int as qtd
+      from protocolo.protocolo where id = ${p.id}`;
+    return { numero: p.numero, situacao: s.situacao, previstas: s.assinaturas_previstas, qtd: s.qtd, assinado_em, hash };
+  });
+  return json({ ok: true, numero: r.numero, situacao: r.situacao, assinaturas: r.qtd, previstas: r.previstas, assinado_em: r.assinado_em, hash: r.hash }, 201);
 }
 
 // ---------- painel (com login) ----------

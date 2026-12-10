@@ -127,7 +127,7 @@
       el("img", { class: "firma", src: a.assinatura_png, alt: "Assinatura de " + a.nome }),
       el("dl", { class: "dados" },
         linhaDado("Nome", a.nome),
-        linhaDado("CPF", a.cpf),
+        a.cpf ? linhaDado("CPF (registro antigo)", a.cpf) : null,
         linhaDado("Telefone", a.telefone ? fmtTelefone(a.telefone) : "não informado"),
         linhaDado("Data e hora (servidor)", dataHora(a.assinado_em)),
         linhaDado("Endereço IP", a.ip),

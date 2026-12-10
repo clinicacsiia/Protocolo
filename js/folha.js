@@ -152,7 +152,7 @@
       return el("section", { class: "fl-reg" },
         el("h2", { class: "fl-faixa" }, `Assinatura ${i + 1} de ${assinaturas.length}`),
         el("table", {}, el("tbody", {},
-          linha("Nome", a.nome), linha("CPF", a.cpf), linha("Telefone", a.telefone ? fmtTelefone(a.telefone) : "não informado"),
+          linha("Nome", a.nome), a.cpf ? linha("CPF (registro antigo)", a.cpf) : null, linha("Telefone", a.telefone ? fmtTelefone(a.telefone) : "não informado"),
           linha("Data e hora (servidor)", dataHora(a.assinado_em)), linha("Endereço IP", a.ip),
           linha("Hora no aparelho", ap.hora_aparelho ? dataHora(ap.hora_aparelho) : null),
           linha("Aparelho / navegador", sv.user_agent),

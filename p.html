@@ -63,6 +63,7 @@
         </div>
       </section>
 
+      <!-- Tela 1: dados de quem assina -->
       <section class="cartao nao-imprimir" id="bloco-assinar" hidden>
         <h2>Assinar este protocolo</h2>
         <p class="declaracao-caixa" id="declaracao" hidden></p>
@@ -71,34 +72,14 @@
             <label for="nome">Nome completo</label>
             <input type="text" id="nome" maxlength="200" autocomplete="name" autocapitalize="words" required>
           </div>
-          <div class="linha duas">
-            <div class="campo">
-              <label for="cpf">CPF</label>
-              <input type="text" id="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" aria-describedby="msg-cpf" required>
-              <div class="erro" id="msg-cpf" aria-live="polite"></div>
-            </div>
-            <div class="campo">
-              <label for="telefone">Telefone <span class="opc">(opcional)</span></label>
-              <input type="tel" id="telefone" inputmode="tel" maxlength="15" placeholder="(71) 90000-0000" autocomplete="tel">
-            </div>
-          </div>
-
           <div class="campo">
-            <label>Assinatura (desenhe com o dedo)</label>
-            <div class="assinatura-area">
-              <canvas id="canvas" aria-label="Área de assinatura"></canvas>
-              <div class="linha-base"></div>
-              <div class="dica" id="dica">Assine aqui</div>
-            </div>
-            <div class="assinatura-barra">
-              <span class="ajuda" id="ass-status">Ainda sem assinatura</span>
-              <button type="button" class="botao sec pequeno" id="limpar">Limpar</button>
-            </div>
+            <label for="telefone">Telefone <span class="opc">(opcional)</span></label>
+            <input type="tel" id="telefone" inputmode="tel" maxlength="15" placeholder="(71) 90000-0000" autocomplete="tel">
           </div>
 
           <div class="marcar">
             <input type="checkbox" id="aceite">
-            <label for="aceite">Confirmo meus dados e autorizo a CSI a guardar nome, CPF, telefone opcional, assinatura, data/hora, IP, aparelho e navegador como comprovante.</label>
+            <label for="aceite">Confirmo meus dados e autorizo a CSI a guardar nome, telefone opcional, assinatura, data/hora, IP, aparelho e navegador como comprovante.</label>
           </div>
           <div class="marcar">
             <input type="checkbox" id="geo">
@@ -111,8 +92,31 @@
           </div>
 
           <div id="erro" class="caixa-erro" role="alert" hidden></div>
-          <button class="botao cheio" id="enviar" type="submit">Assinar</button>
+          <button class="botao cheio" id="continuar" type="submit">Continuar para a assinatura</button>
         </form>
+      </section>
+
+      <!-- Tela 2: assinatura (tela separada) -->
+      <section class="cartao nao-imprimir" id="tela-assinatura" hidden>
+        <h2>Assinatura</h2>
+        <p class="ajuda" id="ass-quem"></p>
+        <div class="campo">
+          <label>Desenhe a sua assinatura com o dedo</label>
+          <div class="assinatura-area grande">
+            <canvas id="canvas" aria-label="Área de assinatura"></canvas>
+            <div class="linha-base"></div>
+            <div class="dica" id="dica">Assine aqui</div>
+          </div>
+          <div class="assinatura-barra">
+            <span class="ajuda" id="ass-status">Ainda sem assinatura</span>
+            <button type="button" class="botao sec pequeno" id="limpar">Limpar</button>
+          </div>
+        </div>
+        <div id="erro-ass" class="caixa-erro" role="alert" hidden></div>
+        <div class="botoes">
+          <button class="botao sec" id="voltar" type="button">Voltar</button>
+          <button class="botao" id="enviar" type="button">Assinar</button>
+        </div>
       </section>
 
       <section class="cartao sucesso nao-imprimir" id="sucesso" hidden>
