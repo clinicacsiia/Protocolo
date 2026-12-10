@@ -26,11 +26,6 @@ const usuarios = [
 const protocolos = []; // {id, numero, token, ..., assinaturas:[]}
 let seq = 0;
 const eventos = [];
-const cpfOk = (c) => {
-  if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
-  for (const t of [9, 10]) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i); if (((s * 10) % 11) % 10 !== +c[t]) return false; }
-  return true;
-};
 const enviar = (res, status, obj) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); };
 const ler = (req) => new Promise((ok) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { try { ok(JSON.parse(t || "{}")); } catch { ok({}); } }); });
 
@@ -97,12 +92,9 @@ async function api(req, res, rota, url) {
     if (seg[2] === "assinaturas" && m === "POST") {
       const b = await ler(req);
       if (p.situacao !== "aberto") return enviar(res, 409, { erro: "Este protocolo já foi encerrado" });
-      const cpf = String(b.cpf || "").replace(/\D/g, "");
-      if (!cpfOk(cpf)) return enviar(res, 400, { erro: "CPF inválido" });
       if (!b.aceite) return enviar(res, 400, { erro: "É preciso aceitar o aviso de privacidade" });
       if (!String(b.assinatura_png || "").startsWith("data:image/png;base64,") || b.assinatura_png.length < 1500) return enviar(res, 400, { erro: "Assinatura ausente ou inválida" });
-      if (p.assinaturas.some((a) => a.cpf === cpf)) return enviar(res, 409, { erro: "Este CPF já assinou este protocolo" });
-      const a = { id: crypto.randomUUID(), nome: b.nome, cpf, cpf_mascarado: `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**`, telefone: b.telefone || null,
+      const a = { id: crypto.randomUUID(), nome: b.nome, cpf_mascarado: null, telefone: b.telefone || null,
         assinatura_png: b.assinatura_png, assinado_em: new Date().toISOString(), ip: "127.0.0.1", dispositivo: { servidor: { user_agent: req.headers["user-agent"] }, aparelho: b.dispositivo },
         localizacao: b.localizacao ? { lat: b.localizacao.lat, lng: b.localizacao.lng, precisao_m: Math.round(b.localizacao.precisao || 0) } : null,
         hash_registro: crypto.createHash("sha256").update(b.assinatura_png + b.nome).digest("hex") };

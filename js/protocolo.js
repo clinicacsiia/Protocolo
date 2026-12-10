@@ -1,11 +1,12 @@
 (function () {
-  const { el, dataHora, mascaraCpf, mascaraTelefone, cpfValido, dispositivo, chamar } = window.CSIUtil;
+  const { el, dataHora, mascaraTelefone, dispositivo, chamar } = window.CSIUtil;
   const $ = (id) => document.getElementById(id);
 
   // O token vai no fragmento (#): ele não é enviado ao servidor do site nem vaza no "referer".
   const token = (location.hash.match(/^#([0-9a-f]{36})$/) || [])[1];
   const link = location.origin + location.pathname + "#" + token;
   let proto = null, pad = null, enviando = false;
+  let etapa = 1; // 1 = dados de quem assina · 2 = tela da assinatura
 
   // A imagem da assinatura não sai do servidor por este link (só pelo painel, com login).
   // Por isso a folha impressa aqui mostra a assinatura de quem assinou NESTE aparelho, nesta sessão.
@@ -93,10 +94,23 @@
 
   function atualizarBlocos() {
     const aberto = proto.situacao === "aberto";
-    $("bloco-qr").hidden = !aberto && proto.situacao === "cancelado";
-    if (!$("sucesso").hidden) { $("bloco-assinar").hidden = true; return; }
-    $("bloco-assinar").hidden = !aberto;
-    if (aberto && pad) pad.ajustar();
+    if (!aberto && etapa === 2) etapa = 1; // encerrado enquanto a pessoa assinava
+    const noSucesso = !$("sucesso").hidden;
+    const naAssinatura = aberto && etapa === 2 && !noSucesso;
+    // Na tela da assinatura só aparece o quadro de assinar; o resto da página fica de lado.
+    $("resumo").hidden = naAssinatura;
+    $("bloco-qr").hidden = naAssinatura || (!aberto && proto.situacao === "cancelado");
+    $("aviso-novo").hidden = naAssinatura || $("aviso-novo").hidden;
+    $("bloco-assinar").hidden = !aberto || noSucesso || naAssinatura;
+    $("tela-assinatura").hidden = !naAssinatura;
+    if (naAssinatura && pad) pad.ajustar();
+  }
+
+  function irParaEtapa(n) {
+    etapa = n;
+    atualizarBlocos();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (n === 1) $("nome").focus({ preventScroll: true });
   }
 
   // Mantém a cópia local (lista "Meus protocolos") em dia e mostra o botão certo.
@@ -129,7 +143,7 @@
 
   // ---------- assinatura ----------
   function erro(msg) {
-    const c = $("erro");
+    const c = $(etapa === 2 ? "erro-ass" : "erro");
     c.textContent = msg || ""; c.hidden = !msg;
     if (msg) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
@@ -145,15 +159,15 @@
   }
 
   function limparFormulario() {
-    $("nome").value = ""; $("cpf").value = ""; $("telefone").value = "";
-    $("msg-cpf").textContent = ""; $("cpf").removeAttribute("aria-invalid");
+    $("nome").value = ""; $("telefone").value = "";
     $("aceite").checked = false; $("geo").checked = false;
-    pad.limpar(); erro("");
+    pad.limpar(); $("dica").hidden = false; erro("");
   }
 
   function mostrarSucesso(r) {
-    $("bloco-assinar").hidden = true;
+    etapa = 1;
     $("sucesso").hidden = false;
+    atualizarBlocos();
     const falta = r.previstas - r.assinaturas;
     $("sucesso-msg").textContent = r.situacao === "assinado"
       ? `Protocolo ${r.numero} concluído: todas as ${r.previstas} assinatura(s) foram registradas.`
@@ -163,8 +177,7 @@
     bt.replaceChildren();
     if (r.situacao === "aberto") {
       bt.append(el("button", { type: "button", class: "botao", onclick: () => {
-        $("sucesso").hidden = true; $("bloco-assinar").hidden = false; limparFormulario(); pad.ajustar();
-        $("nome").focus();
+        $("sucesso").hidden = true; limparFormulario(); irParaEtapa(1);
       } }, "Adicionar outra assinatura"));
     }
     bt.append(
@@ -177,60 +190,60 @@
     pad = window.CSIAssinatura.criar($("canvas"), (ok) => {
       $("dica").hidden = ok || false;
       $("ass-status").textContent = ok ? "Assinatura desenhada" : "Ainda sem assinatura";
+      if (ok) $("erro-ass").hidden = true;
     });
     $("dica").hidden = false;
     $("limpar").addEventListener("click", () => { pad.limpar(); $("dica").hidden = false; });
-    // Valida o CPF (dígitos verificadores) assim que os 11 números são digitados.
-    // Isto confere se o número é válido, não se pertence à pessoa que assina.
-    function conferirCpf(final) {
-      const campo = $("cpf"), msg = $("msg-cpf");
-      const n = campo.value.replace(/\D/g, "").length;
-      msg.classList.remove("certo");
-      campo.removeAttribute("aria-invalid");
-      if (n === 0) { msg.textContent = ""; return true; }
-      if (n < 11) {
-        if (final) { msg.textContent = "CPF incompleto: faltam números."; campo.setAttribute("aria-invalid", "true"); return false; }
-        msg.textContent = ""; return false;
-      }
-      if (!cpfValido(campo.value)) { msg.textContent = "CPF inválido. Confira os números."; campo.setAttribute("aria-invalid", "true"); return false; }
-      msg.textContent = "✓ CPF válido"; msg.classList.add("certo");
-      return true;
-    }
-    $("cpf").addEventListener("input", (e) => { e.target.value = mascaraCpf(e.target.value); conferirCpf(false); });
-    $("cpf").addEventListener("blur", () => conferirCpf(true));
     $("telefone").addEventListener("input", (e) => { e.target.value = mascaraTelefone(e.target.value); });
 
-    $("form").addEventListener("submit", async (ev) => {
+    // Tela 1: confere os dados e segue para a tela da assinatura.
+    $("form").addEventListener("submit", (ev) => {
       ev.preventDefault();
-      if (enviando) return;
       erro("");
       const nome = $("nome").value.trim().replace(/\s+/g, " ");
       if (nome.length < 5 || !nome.includes(" ")) return erro("Informe o nome completo.");
-      if (!conferirCpf(true)) { $("cpf").focus(); return erro("CPF inválido. Confira os números."); }
       const tel = $("telefone").value.replace(/\D/g, "");
       if (tel && (tel.length < 10 || tel.length > 13)) return erro("Telefone inválido. Informe DDD + número ou deixe em branco.");
-      if (!pad.valido()) return erro("Desenhe a sua assinatura no quadro.");
       if (!$("aceite").checked) return erro("Marque a declaração para poder assinar.");
+      $("ass-quem").textContent = "Assinatura de " + nome + ".";
+      // O botão "voltar" do celular volta para os dados, sem sair da página.
+      try { history.pushState({ etapa: 2 }, "", location.href); } catch (_) { /* ignora */ }
+      irParaEtapa(2);
+    });
+    window.addEventListener("popstate", () => { if (etapa === 2 && !enviando) irParaEtapa(1); });
+    $("voltar").addEventListener("click", () => {
+      if (enviando) return;
+      if (history.state && history.state.etapa === 2) history.back(); else irParaEtapa(1);
+    });
+
+    // Tela 2: envia o registro com a assinatura desenhada.
+    $("enviar").addEventListener("click", async () => {
+      if (enviando) return;
+      erro("");
+      const nome = $("nome").value.trim().replace(/\s+/g, " ");
+      const tel = $("telefone").value.replace(/\D/g, "");
+      if (!pad.valido()) return erro("Desenhe a sua assinatura no quadro.");
 
       enviando = true;
       const b = $("enviar");
-      b.disabled = true; b.textContent = "Assinando…";
+      b.disabled = true; $("voltar").disabled = true; b.textContent = "Assinando…";
       try {
         const localizacao = $("geo").checked ? await posicao() : null;
         const png = pad.png();
         const r = await chamar("POST", "/protocolos/" + token + "/assinaturas", {
-          nome, cpf: $("cpf").value.replace(/\D/g, ""), telefone: tel || undefined,
+          nome, telefone: tel || undefined,
           assinatura_png: png, aceite: true, dispositivo: dispositivo(),
           localizacao: localizacao || undefined, site: $("site").value,
         });
         guardarFirma({ nome, assinado_em: r.assinado_em, png, hash: r.hash });
+        if (history.state && history.state.etapa === 2) { try { history.replaceState(null, "", location.href); } catch (_) { /* ignora */ } }
         mostrarSucesso(r);
         carregar(false);
       } catch (e) {
         erro(e.message);
         if (e.status === 409) carregar(false);
       } finally {
-        enviando = false; b.disabled = false; b.textContent = "Assinar";
+        enviando = false; b.disabled = false; $("voltar").disabled = false; b.textContent = "Assinar";
       }
     });
   }
