@@ -36,7 +36,7 @@
     const ci = cfg.itens, uid = ++seqItem;
     const f = { descricao: texto(`item-${uid}-descricao`, 300) };
     const extras = [];
-    for (const [k, max] of [["serie", 100], ["complemento", 200], ["qtd", 20]]) {
+    for (const [k, max] of [["serie", 100], ["qtd", 20], ["complemento", 200]]) {
       if (!ci[k]) continue;
       f[k] = texto(`item-${uid}-${k}`, max);
       if (k === "qtd") { f[k].inputMode = "numeric"; f[k].maxLength = 6; }
@@ -56,18 +56,19 @@
   function montarCampos() {
     const cfg = atual.config;
     linhasItens = []; sugerido = { remetente: "", destinatario: "" };
-    const partes = [];
+    const partes = [], extras = []; // extras: campos opcionais, recolhidos em "Mais detalhes"
     if (cfg.assunto.mostrar) {
       const a = texto("assunto", 200); a.value = cfg.assunto.padrao || "";
-      partes.push(campo(cfg.assunto.rotulo, a, true));
+      extras.push(campo(cfg.assunto.rotulo, a));
     }
-    const lado = (c, idEmpresa, idResp) => el("fieldset", { class: "quadro-form" }, el("legend", {}, c.rotulo),
-      campo(c.empresa, texto(idEmpresa, 200)), c.responsavel ? campo(c.responsavel, texto(idResp, 200), true) : null);
+    const lado = (c, idEmpresa, idResp) => {
+      if (c.responsavel) extras.push(campo(`${c.rotulo}: ${c.responsavel}`, texto(idResp, 200)));
+      return el("div", { class: "campo" }, el("label", { for: idEmpresa }, c.rotulo, el("span", { class: "dica" }, c.empresa)), texto(idEmpresa, 200));
+    };
     partes.push(el("div", { class: "linha duas" }, lado(cfg.remetente, "remetente", "rem-resp"), lado(cfg.destinatario, "destinatario", "dest-resp")));
     if (cfg.endereco) {
-      partes.push(el("fieldset", { class: "quadro-form" }, el("legend", {}, "Endereço de entrega"),
-        el("div", { class: "linha duas" }, campo("Rua", texto("rua", 200)), campo("Número (ou s/n)", texto("numero-endereco", 30))),
-        campo("Complemento / Bairro / Cidade", texto("complemento-endereco", 200), true)));
+      extras.push(campo("Complemento / Bairro / Cidade", texto("complemento-endereco", 200)));
+      partes.push(el("div", { class: "linha rua" }, campo("Endereço de entrega", texto("rua", 200)), campo("Nº (ou s/n)", texto("numero-endereco", 30))));
     }
     if (cfg.itens.mostrar) {
       const lista = el("div", { id: "lista-itens" });
@@ -77,14 +78,16 @@
         lista.append(linhaItem(cfg, linhasItens.length));
         linhasItens[linhasItens.length - 1].descricao.focus();
       } }, "+ Adicionar item");
-      partes.push(el("fieldset", { class: "quadro-form" }, el("legend", {}, cfg.itens.titulo), lista, mais));
+      partes.push(el("div", { class: "campo" }, el("label", {}, cfg.itens.titulo), lista, mais));
     }
     if (cfg.observacoes.mostrar) {
-      const t = el("textarea", { id: "observacoes", maxlength: 1000 });
+      const t = el("textarea", { id: "observacoes", maxlength: 1000, rows: 3 });
       partes.push(campo(cfg.observacoes.rotulo, t, !cfg.endereco));
     }
+    if (extras.length) partes.push(el("details", { class: "mais" }, el("summary", {}, "Mais detalhes (opcional)"), extras));
     $("campos").replaceChildren(...partes);
     $("previstas").value = cfg.assinaturas;
+    $("modelo-desc").textContent = atual.descricao || "";
     sugerir();
   }
 
@@ -98,7 +101,7 @@
     const caixa = $("modelos");
     caixa.replaceChildren(...modelos.map((m) => el("div", {},
       el("input", { type: "radio", name: "modelo", id: "m-" + m.id, value: m.id, onchange: () => escolher(m) }),
-      el("label", { for: "m-" + m.id }, el("strong", {}, m.nome), m.descricao ? el("span", {}, m.descricao) : null))));
+      el("label", { for: "m-" + m.id, title: m.descricao || "" }, m.nome))));
     $("bloco-modelos").hidden = modelos.length < 2;
   }
 

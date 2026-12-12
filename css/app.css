@@ -260,3 +260,24 @@ input[aria-invalid="true"] { border-color: var(--erro); }
 
 /* Responsáveis pelas assinaturas */
 .sub-resp { display: block; margin-top: .15rem; }
+
+/* ---------- novo protocolo: formulário enxuto ---------- */
+.limpo .escolha { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .4rem; }
+.limpo .escolha label { padding: .45rem .95rem; border-radius: 999px; font-weight: 700; font-size: .92rem; color: var(--suave); }
+.limpo .escolha input:checked + label { color: var(--azul-escuro); }
+#modelo-desc { margin: 0 0 1.1rem; min-height: 1.2em; }
+.limpo .campo { margin-bottom: 1rem; }
+.limpo label { font-size: .85rem; color: var(--suave); }
+.limpo label .dica { font-weight: 400; margin-left: .35rem; font-size: .8rem; opacity: .8; }
+.limpo .linha { gap: 0 .8rem; }
+.limpo .linha.rua { grid-template-columns: 1fr 6.5rem; }
+.limpo .quadro-form { border: 0; padding: 0; border-top: 1px solid var(--borda); padding-top: .8rem; }
+.limpo .quadro-form legend { padding: 0; font-size: .85rem; color: var(--suave); font-weight: 600; }
+.limpo .mais { margin: 0 0 1rem; }
+.limpo .mais summary { cursor: pointer; color: var(--azul); font-weight: 600; font-size: .88rem; padding: .3rem 0; margin-bottom: .6rem; }
+.limpo .campo.assin { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--borda); padding-top: 1rem; }
+.limpo .campo.assin label { margin: 0; font-size: .92rem; }
+.limpo .campo.assin input { width: 5rem; text-align: center; }
+.limpo .item-linha .linha.tres { grid-template-columns: 1fr 1fr; }
+.limpo .item-linha .linha.tres > :nth-child(3) { grid-column: 1 / -1; }
+.limpo .item-linha .campo { margin-bottom: .7rem; }

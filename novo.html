@@ -31,13 +31,11 @@
   <main>
     <section class="cartao">
       <h1>Novo protocolo</h1>
-      <p class="ajuda">Escolha o modelo, preencha os dados e colete a assinatura pelo celular ou QR Code.</p>
-
       <p id="carregando" class="ajuda">Carregando modelos…</p>
-      <form id="form" novalidate autocomplete="off" hidden>
+      <form id="form" class="limpo" novalidate autocomplete="off" hidden>
         <div id="bloco-modelos" hidden>
-          <label>Modelo</label>
           <div class="escolha" id="modelos" role="radiogroup" aria-label="Modelo de protocolo"></div>
+          <p class="ajuda" id="modelo-desc"></p>
         </div>
 
         <!-- Só existe entrega: a CSI leva algo para outra pessoa assinar -->
@@ -46,10 +44,9 @@
         <!-- Os campos abaixo seguem o modelo escolhido (mesma ordem da folha impressa) -->
         <div id="campos"></div>
 
-        <div class="campo">
-          <label for="previstas">Número de assinaturas</label>
-          <input type="number" id="previstas" min="1" max="20" value="1" inputmode="numeric">
-          <p class="ajuda">Encerra após a última assinatura.</p>
+        <div class="campo assin">
+          <label for="previstas">Assinaturas</label>
+          <input type="number" id="previstas" min="1" max="20" value="1" inputmode="numeric" title="O protocolo encerra após a última assinatura">
         </div>
 
         <!-- Só aparece para quem está logado no Histórico -->
