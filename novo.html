@@ -35,15 +35,20 @@
 
       <p id="carregando" class="ajuda">Carregando modelos…</p>
       <form id="form" novalidate autocomplete="off" hidden>
-        <div id="bloco-modelos" hidden>
-          <label>Modelo</label>
-          <div class="escolha" id="modelos" role="radiogroup" aria-label="Modelo de protocolo"></div>
+        <div class="campo" id="bloco-modelos">
+          <label for="modelo">Modelo</label>
+          <select id="modelo" required>
+            <option value="" selected disabled>Selecione…</option>
+          </select>
+          <p class="ajuda" id="ajuda-modelo">Ao escolher o modelo, os campos são carregados.</p>
         </div>
 
         <!-- Só existe entrega: a CSI leva algo para outra pessoa assinar -->
         <input type="radio" name="tipo" id="t-entrega" value="entrega" checked hidden>
 
-        <!-- Os campos abaixo seguem o modelo escolhido (mesma ordem da folha impressa) -->
+        <!-- Tudo abaixo só aparece depois de escolher o modelo -->
+        <div id="resto" hidden>
+        <!-- Os campos seguem o modelo escolhido (mesma ordem da folha impressa) -->
         <div id="campos"></div>
 
         <div class="campo">
@@ -66,6 +71,7 @@
 
         <div id="erro" class="caixa-erro" role="alert" hidden></div>
         <button class="botao cheio" id="enviar" type="submit">Criar protocolo</button>
+        </div>
       </form>
     </section>
   </main>
