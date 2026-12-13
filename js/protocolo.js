@@ -1,5 +1,5 @@
 (function () {
-  const { el, dataHora, mascaraCpf, mascaraTelefone, cpfValido, dispositivo, chamar } = window.CSIUtil;
+  const { el, dataHora, mascaraTelefone, dispositivo, chamar } = window.CSIUtil;
   const $ = (id) => document.getElementById(id);
 
   // O token vai no fragmento (#): ele não é enviado ao servidor do site nem vaza no "referer".
@@ -7,22 +7,47 @@
   const link = location.origin + location.pathname + "#" + token;
   let proto = null, pad = null, enviando = false;
 
-  // A imagem da assinatura não sai do servidor por este link (só pelo painel, com login).
-  // Por isso a folha impressa aqui mostra a assinatura de quem assinou NESTE aparelho, nesta sessão.
+  // Imagens das assinaturas: o servidor só as entrega quando se pede (?imagens=1), na hora de imprimir,
+  // para a lista não ficar pesada. Assim a folha sai com a assinatura de todos, em qualquer aparelho.
+  // A cópia guardada nesta sessão (sessionStorage) só serve de reserva se a busca falhar (sem internet).
   const CHAVE_FIRMAS = "csi_firmas_" + token;
+  let imagens = null; // [{ nome, assinado_em, assinatura_png }] vindas do servidor
   function lerFirmas() {
     try { return JSON.parse(sessionStorage.getItem(CHAVE_FIRMAS) || "[]"); } catch (_) { return []; }
   }
   function guardarFirma(f) {
-    try { sessionStorage.setItem(CHAVE_FIRMAS, JSON.stringify([...lerFirmas(), f])); } catch (_) { /* sem a imagem na impressão */ }
+    try { sessionStorage.setItem(CHAVE_FIRMAS, JSON.stringify([...lerFirmas(), f])); } catch (_) { /* sem a imagem na reserva */ }
   }
   function renderFolha() {
     const firmas = lerFirmas();
     const ass = proto.assinaturas.map((a) => {
+      const doServidor = (imagens || []).find((x) => x.assinado_em === a.assinado_em && x.nome === a.nome);
+      if (doServidor) return { ...a, assinatura_png: doServidor.assinatura_png };
       const f = firmas.find((x) => x.assinado_em === a.assinado_em) || firmas.find((x) => x.nome === a.nome);
       return f ? { ...a, assinatura_png: f.png, hash: f.hash } : a;
     });
     window.CSIFolha.montar($("folha"), proto, ass, { link });
+  }
+
+  // Busca as imagens, monta a folha e espera todas carregarem antes de abrir a impressão (no celular
+  // imprimir antes das imagens decodificarem deixa o quadro da assinatura em branco).
+  async function imprimir() {
+    const b = $("imprimir");
+    b.disabled = true;
+    const texto = b.textContent; b.textContent = "Preparando…";
+    try {
+      try {
+        const r = await chamar("GET", "/protocolos/" + token + "?imagens=1");
+        proto = r;
+        imagens = r.assinaturas.filter((a) => a.assinatura_png);
+      } catch (_) { /* usa a reserva da sessão */ }
+      renderFolha();
+      const fotos = [...$("folha").querySelectorAll("img")];
+      await Promise.all(fotos.map((i) => (i.decode ? i.decode().catch(() => {}) : Promise.resolve())));
+      window.print();
+    } finally {
+      b.disabled = false; b.textContent = texto;
+    }
   }
 
   function mostrarFalha(msg) {
@@ -96,7 +121,7 @@
     $("bloco-qr").hidden = !aberto && proto.situacao === "cancelado";
     if (!$("sucesso").hidden) { $("bloco-assinar").hidden = true; return; }
     $("bloco-assinar").hidden = !aberto;
-    if (aberto && pad) pad.ajustar();
+    if (!aberto) fecharModal();
   }
 
   // Mantém a cópia local (lista "Meus protocolos") em dia e mostra o botão certo.
@@ -133,6 +158,23 @@
     c.textContent = msg || ""; c.hidden = !msg;
     if (msg) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
+  function erroModal(msg) {
+    const c = $("erro-modal");
+    c.textContent = msg || ""; c.hidden = !msg;
+  }
+
+  function abrirModal() {
+    $("modal-quem").textContent = $("nome").value.trim().replace(/\s+/g, " ") + " · " + $("telefone").value;
+    erroModal("");
+    $("modal-ass").hidden = false;
+    document.body.classList.add("modal-aberto");
+    pad.ajustar(); // o quadro só tem tamanho depois de aparecer
+  }
+  function fecharModal() {
+    if ($("modal-ass").hidden) return;
+    $("modal-ass").hidden = true;
+    document.body.classList.remove("modal-aberto");
+  }
 
   function posicao() {
     return new Promise((resolve) => {
@@ -145,13 +187,13 @@
   }
 
   function limparFormulario() {
-    $("nome").value = ""; $("cpf").value = ""; $("telefone").value = "";
-    $("msg-cpf").textContent = ""; $("cpf").removeAttribute("aria-invalid");
+    $("nome").value = ""; $("telefone").value = "";
     $("aceite").checked = false; $("geo").checked = false;
-    pad.limpar(); erro("");
+    pad.limpar(); erro(""); erroModal("");
   }
 
   function mostrarSucesso(r) {
+    fecharModal();
     $("bloco-assinar").hidden = true;
     $("sucesso").hidden = false;
     const falta = r.previstas - r.assinaturas;
@@ -163,7 +205,7 @@
     bt.replaceChildren();
     if (r.situacao === "aberto") {
       bt.append(el("button", { type: "button", class: "botao", onclick: () => {
-        $("sucesso").hidden = true; $("bloco-assinar").hidden = false; limparFormulario(); pad.ajustar();
+        $("sucesso").hidden = true; $("bloco-assinar").hidden = false; limparFormulario();
         $("nome").focus();
       } }, "Adicionar outra assinatura"));
     }
@@ -177,40 +219,33 @@
     pad = window.CSIAssinatura.criar($("canvas"), (ok) => {
       $("dica").hidden = ok || false;
       $("ass-status").textContent = ok ? "Assinatura desenhada" : "Ainda sem assinatura";
+      if (ok) erroModal("");
     });
     $("dica").hidden = false;
     $("limpar").addEventListener("click", () => { pad.limpar(); $("dica").hidden = false; });
-    // Valida o CPF (dígitos verificadores) assim que os 11 números são digitados.
-    // Isto confere se o número é válido, não se pertence à pessoa que assina.
-    function conferirCpf(final) {
-      const campo = $("cpf"), msg = $("msg-cpf");
-      const n = campo.value.replace(/\D/g, "").length;
-      msg.classList.remove("certo");
-      campo.removeAttribute("aria-invalid");
-      if (n === 0) { msg.textContent = ""; return true; }
-      if (n < 11) {
-        if (final) { msg.textContent = "CPF incompleto: faltam números."; campo.setAttribute("aria-invalid", "true"); return false; }
-        msg.textContent = ""; return false;
-      }
-      if (!cpfValido(campo.value)) { msg.textContent = "CPF inválido. Confira os números."; campo.setAttribute("aria-invalid", "true"); return false; }
-      msg.textContent = "✓ CPF válido"; msg.classList.add("certo");
-      return true;
-    }
-    $("cpf").addEventListener("input", (e) => { e.target.value = mascaraCpf(e.target.value); conferirCpf(false); });
-    $("cpf").addEventListener("blur", () => conferirCpf(true));
+    $("voltar").addEventListener("click", fecharModal);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !enviando) fecharModal(); });
     $("telefone").addEventListener("input", (e) => { e.target.value = mascaraTelefone(e.target.value); });
 
-    $("form").addEventListener("submit", async (ev) => {
+    // Passo 1: nome e telefone (os dois obrigatórios). Preenchidos, abre o pop-up para assinar.
+    $("form").addEventListener("submit", (ev) => {
       ev.preventDefault();
-      if (enviando) return;
       erro("");
       const nome = $("nome").value.trim().replace(/\s+/g, " ");
-      if (nome.length < 5 || !nome.includes(" ")) return erro("Informe o nome completo.");
-      if (!conferirCpf(true)) { $("cpf").focus(); return erro("CPF inválido. Confira os números."); }
+      if (nome.length < 5 || !nome.includes(" ")) { $("nome").focus(); return erro("Informe o nome completo."); }
       const tel = $("telefone").value.replace(/\D/g, "");
-      if (tel && (tel.length < 10 || tel.length > 13)) return erro("Telefone inválido. Informe DDD + número ou deixe em branco.");
-      if (!pad.valido()) return erro("Desenhe a sua assinatura no quadro.");
+      if (tel.length < 10 || tel.length > 13) { $("telefone").focus(); return erro("Informe o telefone com DDD."); }
       if (!$("aceite").checked) return erro("Marque a declaração para poder assinar.");
+      abrirModal();
+    });
+
+    // Passo 2: desenhar a assinatura e enviar.
+    $("enviar").addEventListener("click", async () => {
+      if (enviando) return;
+      erroModal("");
+      const nome = $("nome").value.trim().replace(/\s+/g, " ");
+      const tel = $("telefone").value.replace(/\D/g, "");
+      if (!pad.valido()) return erroModal("Desenhe a sua assinatura no quadro.");
 
       enviando = true;
       const b = $("enviar");
@@ -219,7 +254,7 @@
         const localizacao = $("geo").checked ? await posicao() : null;
         const png = pad.png();
         const r = await chamar("POST", "/protocolos/" + token + "/assinaturas", {
-          nome, cpf: $("cpf").value.replace(/\D/g, ""), telefone: tel || undefined,
+          nome, telefone: tel,
           assinatura_png: png, aceite: true, dispositivo: dispositivo(),
           localizacao: localizacao || undefined, site: $("site").value,
         });
@@ -227,7 +262,7 @@
         mostrarSucesso(r);
         carregar(false);
       } catch (e) {
-        erro(e.message);
+        erroModal(e.message);
         if (e.status === 409) carregar(false);
       } finally {
         enviando = false; b.disabled = false; b.textContent = "Assinar";
@@ -247,7 +282,7 @@
         navigator.share({ title: "Protocolo " + proto.numero, text: "Protocolo CSI " + proto.numero, url: link }).catch(() => {});
       });
     }
-    $("imprimir").addEventListener("click", () => window.print());
+    $("imprimir").addEventListener("click", imprimir);
     $("acompanhar").addEventListener("click", () => {
       window.CSIMeus.salvar(token, proto);
       sincronizarLista();

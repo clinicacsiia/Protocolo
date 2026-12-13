@@ -230,7 +230,7 @@ function pngOk(s: unknown): s is string {
 
 // Registro canônico usado para a impressão digital (hash) da assinatura.
 async function hashRegistro(r: {
-  numero: string; nome: string; cpf_hash: string; telefone: string | null; png: string;
+  numero: string; nome: string; cpf_hash: string | null; telefone: string | null; png: string;
   assinado_em: Date; ip: string | null; dispositivo: unknown; localizacao: unknown;
 }) {
   return await sha256(stable({
@@ -367,7 +367,12 @@ async function verProtocolo(req: Request, token: string) {
            modelo_nome, formulario, dados
     from protocolo.protocolo where token = ${token}`;
   if (!p) throw new HttpErr(404, "Protocolo não encontrado");
-  const ass = await sql`select nome, assinado_em from protocolo.assinatura where protocolo_id = ${p.id} order by assinado_em`;
+  // Com ?imagens=1 vem também o desenho de cada assinatura (usado só na hora de imprimir o comprovante).
+  const comImagens = new URL(req.url).searchParams.get("imagens") === "1";
+  if (comImagens) await limitar(`ver-img:${ipDe(req)}`, 20, "1 minute");
+  const ass = comImagens
+    ? await sql`select nome, assinado_em, assinatura_png from protocolo.assinatura where protocolo_id = ${p.id} order by assinado_em`
+    : await sql`select nome, assinado_em from protocolo.assinatura where protocolo_id = ${p.id} order by assinado_em`;
   const { id: _id, ...pub } = p;
   return json({ ...pub, assinaturas: ass });
 }
@@ -393,20 +398,15 @@ async function assinar(req: Request, token: string) {
   if (b.site) throw new HttpErr(400, "Dados inválidos");
   const nome = texto(b.nome, 200, true, "Nome completo")!;
   if (nome.length < 5 || !nome.includes(" ")) throw new HttpErr(400, "Informe o nome completo");
-  const cpf = soDigitos(b.cpf);
-  if (!cpfValido(cpf)) throw new HttpErr(400, "CPF inválido");
-  let telefone: string | null = null;
-  if (b.telefone) {
-    telefone = soDigitos(b.telefone);
-    if (telefone.length < 10 || telefone.length > 13) throw new HttpErr(400, "Telefone inválido (informe DDD + número)");
-  }
+  // Sem CPF: a pessoa se identifica por nome completo + telefone (obrigatório) + desenho da assinatura.
+  const telefone = soDigitos(b.telefone);
+  if (telefone.length < 10 || telefone.length > 13) throw new HttpErr(400, "Telefone inválido (informe DDD + número)");
   if (b.aceite !== true) throw new HttpErr(400, "É preciso aceitar o aviso de privacidade");
   if (!pngOk(b.assinatura_png)) throw new HttpErr(400, "Assinatura ausente ou inválida");
   const png: string = b.assinatura_png;
   const disp = dispositivo(req, b.dispositivo);
   const loc = localizacao(b.localizacao);
-  const cpf_hash = await hashCpf(cpf);
-  const cpf_cifrado = await cifrar(cpf);
+  const cpf_hash = null;
 
   try {
     const r = await sql.begin(async (tx) => {
@@ -417,8 +417,8 @@ async function assinar(req: Request, token: string) {
       const assinado_em = new Date(t);
       const hash = await hashRegistro({ numero: p.numero, nome, cpf_hash, telefone, png, assinado_em, ip, dispositivo: disp, localizacao: loc });
       await tx`
-        insert into protocolo.assinatura (protocolo_id, nome, cpf_cifrado, cpf_hash, cpf_mascarado, telefone, assinatura_png, assinado_em, ip, dispositivo, localizacao, consentimento, hash_registro)
-        values (${p.id}, ${nome}, ${cpf_cifrado}, ${cpf_hash}, ${mascara(cpf)}, ${telefone}, ${png}, ${assinado_em}, ${ip}, ${tx.json(disp)}, ${loc ? tx.json(loc) : null}, true, ${hash})`;
+        insert into protocolo.assinatura (protocolo_id, nome, telefone, assinatura_png, assinado_em, ip, dispositivo, localizacao, consentimento, hash_registro)
+        values (${p.id}, ${nome}, ${telefone}, ${png}, ${assinado_em}, ${ip}, ${tx.json(disp)}, ${loc ? tx.json(loc) : null}, true, ${hash})`;
       const [s] = await tx`
         select situacao, assinaturas_previstas, (select count(*) from protocolo.assinatura where protocolo_id = ${p.id})::int as qtd
         from protocolo.protocolo where id = ${p.id}`;
@@ -426,7 +426,7 @@ async function assinar(req: Request, token: string) {
     });
     return json({ ok: true, numero: r.numero, situacao: r.situacao, assinaturas: r.qtd, previstas: r.previstas, assinado_em: r.assinado_em, hash: r.hash }, 201);
   } catch (e) {
-    if ((e as { code?: string }).code === "23505") throw new HttpErr(409, "Este CPF já assinou este protocolo");
+    if ((e as { code?: string }).code === "23505") throw new HttpErr(409, "Esta assinatura já foi registrada neste protocolo");
     throw e;
   }
 }
@@ -452,7 +452,8 @@ async function listarPainel(url: URL) {
   const pagina = Math.max(1, Math.min(1000, Number(url.searchParams.get("pagina")) || 1));
   const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
   const cpfq = q ? soDigitos(q) : "";
-  const cpfh = q && cpfq.length === 11 ? await hashCpf(cpfq) : null;
+  const cpfh = q && cpfq.length === 11 ? await hashCpf(cpfq) : null; // protocolos antigos, assinados com CPF
+  const telq = cpfq.length >= 8 && cpfq.length <= 13 ? `%${cpfq}%` : null;
 
   const rows = await sql`
     select p.id, p.numero, p.tipo, p.destinatario, p.remetente, p.descricao, p.situacao, p.assinaturas_previstas,
@@ -471,7 +472,8 @@ async function listarPainel(url: URL) {
            or p.numero ilike ${like}::text or p.destinatario ilike ${like}::text or p.remetente ilike ${like}::text or p.descricao ilike ${like}::text
            or p.modelo_nome ilike ${like}::text or p.dados::text ilike ${like}::text
            or exists (select 1 from protocolo.assinatura a where a.protocolo_id = p.id
-                      and (a.nome ilike ${like}::text or (${cpfh}::text is not null and a.cpf_hash = ${cpfh}::text))))
+                      and (a.nome ilike ${like}::text or (${cpfh}::text is not null and a.cpf_hash = ${cpfh}::text)
+                           or (${telq}::text is not null and a.telefone like ${telq}::text))))
     order by p.criado_em desc
     limit 50 offset ${(pagina - 1) * 50}`;
   return json({ pagina, total: rows[0]?.total ?? 0, itens: rows.map(({ total: _t, ...r }) => r) });
