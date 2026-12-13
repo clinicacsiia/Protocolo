@@ -88,18 +88,18 @@
     sugerir();
   }
 
+  // Escolher o modelo carrega as perguntas; sem escolha, só o seletor aparece.
   function escolher(m) {
     atual = m;
-    document.querySelectorAll("#modelos input").forEach((i) => { i.checked = i.value === (m.id || ""); });
-    montarCampos();
+    erro("");
+    $("resto").hidden = !m;
+    $("ajuda-modelo").textContent = m && m.descricao ? m.descricao : "Ao escolher o modelo, os campos são carregados.";
+    if (m) montarCampos(); else $("campos").replaceChildren();
   }
 
   function montarModelos() {
-    const caixa = $("modelos");
-    caixa.replaceChildren(...modelos.map((m) => el("div", {},
-      el("input", { type: "radio", name: "modelo", id: "m-" + m.id, value: m.id, onchange: () => escolher(m) }),
-      el("label", { for: "m-" + m.id }, el("strong", {}, m.nome), m.descricao ? el("span", {}, m.descricao) : null))));
-    $("bloco-modelos").hidden = modelos.length < 2;
+    $("modelo").append(...modelos.map((m) => el("option", { value: m.id }, m.nome)));
+    $("modelo").addEventListener("change", () => escolher(modelos.find((m) => m.id === $("modelo").value) || null));
   }
 
   // Logado no Histórico: dá para já atribuir o protocolo a quem vai colher as assinaturas.
@@ -127,9 +127,11 @@
     }
     // Sem nenhum modelo ativo, usa o modelo padrão (igual ao PDF "Protocolo em branco").
     if (!modelos.length) modelos = [{ id: "", nome: "Protocolo", descricao: "", config: window.CSIModelo.PADRAO }];
-    montarModelos();
     $("carregando").hidden = true; $("form").hidden = false;
-    escolher(modelos[0]);
+    if (modelos.length === 1 && !modelos[0].id) { // só o modelo padrão embutido: não há o que escolher
+      $("bloco-modelos").hidden = true;
+      escolher(modelos[0]);
+    } else montarModelos();
   }
 
   document.querySelectorAll("input[name=tipo]").forEach((r) => r.addEventListener("change", sugerir));
@@ -137,6 +139,7 @@
   $("form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     erro("");
+    if (!atual) return erro("Selecione o modelo.");
     const cfg = atual.config;
     const v = (id) => ($(id) ? $(id).value.trim() : "");
     const dados = {
