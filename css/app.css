@@ -260,3 +260,14 @@ input[aria-invalid="true"] { border-color: var(--erro); }
 
 /* Responsáveis pelas assinaturas */
 .sub-resp { display: block; margin-top: .15rem; }
+
+/* ---------- pop-up de assinatura ---------- */
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(10, 30, 70, .55); display: flex; align-items: flex-end; justify-content: center; overflow-y: auto; }
+.modal[hidden] { display: none; }
+.modal-caixa { background: var(--branco); width: 100%; max-width: 560px; border-radius: 16px 16px 0 0; padding: 1.1rem 1rem 1.2rem; box-shadow: 0 -6px 24px rgba(0, 0, 0, .25); }
+.modal-caixa h2 { margin-top: 0; }
+.modal-caixa .assinatura-area canvas { aspect-ratio: 2 / 1; }
+.modal-botoes { margin-top: .9rem; }
+.modal-botoes .botao { flex: 1; }
+@media (min-width: 640px) { .modal { align-items: center; padding: 1rem; } .modal-caixa { border-radius: 16px; } }
+body.modal-aberto { overflow: hidden; }
